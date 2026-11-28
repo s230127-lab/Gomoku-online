@@ -6,7 +6,7 @@
 
 ## 專案簡介
 
-本專案是一個以單一網頁為核心的五子棋遊戲。主程式由 `index.html` 組成，並以 `engine/` 內的橋接程式載入 Rapfi 引擎；不需要伺服器或資料庫，Lv 1–5 的電腦對手完全在瀏覽器內運算。
+本專案是一個以單一網頁為核心的五子棋遊戲。主程式由 `index.html` 與 `js/` 內的遊戲模組組成，並以 `engine/` 內的橋接程式載入 Rapfi 引擎；不需要伺服器或資料庫，Lv 1–5 的電腦對手完全在瀏覽器內運算。
 
 - **遊戲網站：** [GitHub Pages](https://s230127-lab.github.io/Gomoku-online/)
 - **GitHub 儲存庫：** https://github.com/s230127-lab/Gomoku-online
@@ -101,6 +101,12 @@ python -m http.server 8000
 ```text
 .
 ├── index.html
+├── js/
+│   ├── i18n.js
+│   ├── game-1.js
+│   ├── game-2.js
+│   ├── game-3.js
+│   └── game-4.js
 ├── engine/
 │   ├── engine-worker.js
 │   └── README.md
@@ -116,7 +122,7 @@ python -m http.server 8000
 
 ## 自動檢查
 
-GitHub Actions 中的 **Validate game JavaScript** 工作流程會檢查 `index.html` 內嵌 JavaScript 的語法。對 `index.html` 的 push 或 pull request 都會觸發檢查。
+GitHub Actions 中的 **Validate game JavaScript** 工作流程會在 `index.html` 變更時抽取頁面內嵌的啟動自檢腳本並檢查其語法；頁面載入時也會自我檢查 `js/` 遊戲模組是否完整載入。對 `index.html` 的 push 或 pull request 都會觸發檢查。
 
 ## 授權
 
