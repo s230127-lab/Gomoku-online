@@ -7,17 +7,18 @@
  * forwards commands sent by the page to the engine's stdin and streams every
  * stdout line back as {type:'stdout'} messages.
  *
- * The .wasm binary and the neural-network data package (rapfi.data, ~40 MB)
- * are NOT stored in this repository: they are fetched at runtime from a
- * pinned, CORS-enabled distribution passed in the init message (urls.wasm /
- * urls.data). See engine/README.md for details and attribution.
+ * The Emscripten glue, the .wasm binary and the neural-network data package
+ * (rapfi.data, ~40 MB) are NOT stored in this repository: they are fetched at
+ * runtime from a pinned, CORS-enabled distribution passed in the init message
+ * (urls.glue / urls.wasm / urls.data). See engine/README.md for details and
+ * attribution.
  */
 'use strict';
 
 let instance = null;
 let starting = false;
 let attempt = 0;
-let URLS = { wasm: [], data: [] };
+let URLS = { wasm: [], data: [], glue: [] };
 
 function describeErr(err) {
   if (err == null) return 'unknown error';
@@ -52,21 +53,31 @@ function locateFile(url) {
 function start() {
   if (starting) return;
   starting = true;
-  if (typeof self.Rapfi !== 'function') {
-    try {
-      importScripts('rapfi-single-simd128.js');
-    } catch (err) {
-      starting = false;
-      send('error', 'importScripts: ' + describeErr(err));
-      return;
-    }
-  }
-  const factory = self.Rapfi;
-  if (typeof factory !== 'function') {
+  loadGlue(0);
+}
+
+/* Load the Emscripten glue from the pinned distribution (tried in order). */
+function loadGlue(i) {
+  if (typeof self.Rapfi === 'function') return runFactory();
+  const list = URLS.glue || [];
+  if (i >= list.length) {
     starting = false;
-    send('error', 'engine factory missing after importScripts');
+    send('error', 'engine loader unavailable');
     return;
   }
+  let loaded = false;
+  try {
+    importScripts(list[i]);
+    loaded = typeof self.Rapfi === 'function';
+  } catch (err) {
+    loaded = false;
+  }
+  if (loaded) return runFactory();
+  loadGlue(i + 1);
+}
+
+function runFactory() {
+  const factory = self.Rapfi;
   factory({
     locateFile: locateFile,
     onReceiveStdout: o => send('stdout', o),
