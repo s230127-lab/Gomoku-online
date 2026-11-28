@@ -1,0 +1,118 @@
+# Gomoku 五子棋
+
+A browser gomoku game with Traditional Chinese as the default interface. Playable on computers, tablets and phones, with games against the computer, two players on one device, and face-to-face play.
+
+[繁體中文](./README.md) · [简体中文](./README.zh-CN.md) · [English (UK)](./README.en-GB.md) · [English (US)](./README.en-US.md)
+
+## About this project
+
+This project is a gomoku game built around a single web page. The whole game consists of one `index.html` file; no server, database or external model is needed. The computer opponent's search and scoring run entirely in the browser.
+
+- **Game website:** [GitHub Pages](https://s230127-lab.github.io/Gomoku-online/)
+- **GitHub repository:** https://github.com/s230127-lab/Gomoku-online
+- **Main game program:** [index.html](./index.html)
+
+## Features
+
+- **Three play modes:** versus the computer, two players, face-to-face.
+- **Four computer levels:** Lv 1–4 all run in the browser, from random moves to alpha-beta pruning search.
+- **Three board sizes:** 9×9, 13×13 and 15×15 (the standard gomoku board).
+- **Color choice:** in computer mode, choose to play Black or White.
+- **Game controls:** undo, hint, resign, new game, and an option to restart automatically after finishing.
+- **Timer:** shows the game duration; can be stopped and resumed manually.
+- **Win display:** the winning line is highlighted on the board, with a victory animation and a result page.
+- **Face-to-face layout:** when sharing a tablet or laptop, White's information faces up and Black's faces down.
+- **Beginner guide:** explains how to play, with an option to reopen it during the game.
+- **Bilingual interface:** Traditional Chinese and English, switchable at any time.
+
+## Getting started
+
+Open the [game website](https://s230127-lab.github.io/Gomoku-online/) to play. A recent version of Chrome, Edge, Firefox or Safari is recommended.
+
+## Play modes
+
+| Mode | Description |
+| --- | --- |
+| Versus computer | Play against the computer. Choose Lv 1–Lv 4, the board size and your color. |
+| Two players | Two players take turns on the same device and board. |
+| Face-to-face | Place the tablet or laptop between the two players; White sits at the top, Black at the bottom, and each side's information and buttons face them. |
+
+Face-to-face mode suits a shared device. Resigning requires a second confirmation to reduce accidental taps.
+
+## Computer levels
+
+| Level | Name | How it plays |
+| --- | --- | --- |
+| Lv 1 | Beginner | Chooses random points near existing stones. |
+| Lv 2 | Easy | Uses pattern scoring (five, open four, four, open three and so on); takes immediate wins and blocks the opponent's five-in-a-row points, with a little randomness. |
+| Lv 3 | Intermediate | Two-ply alpha-beta search that considers the opponent's best reply. |
+| Lv 4 | Advanced | Alpha-beta search up to four plies deep (iterative deepening with a time limit); handles double open threes, four-three forks and other compound threats. |
+
+Every level runs in the browser and no model is downloaded. Actual thinking time varies with device performance and board size.
+
+## Basic rules
+
+1. **Black plays first:** Black moves first, then players alternate placing stones on the intersections.
+2. **Five in a row wins:** the first side to align five or more stones horizontally, vertically or diagonally wins.
+3. **Free-style rules:** there are no forbidden moves; overlines of six or more stones also win.
+4. **Draw:** if the board fills up without five in a row, the game is a draw.
+5. **Resign:** either side may resign at any time; face-to-face mode asks for confirmation.
+
+## Controls
+
+- **Place a stone:** click or tap an intersection.
+- **Undo:** return to the previous position; in computer mode the computer's reply is undone as well.
+- **Hint:** the computer suggests a move for the side to play, shown as a dashed ring on the board.
+- **Resign:** end the game; face-to-face mode asks for confirmation.
+- **Stop timer:** pause the clock and lock the board; play resumes after the timer continues.
+- **New game:** restart, changing the mode, board size, color and computer level.
+
+## Language and beginner guide
+
+The interface supports Traditional Chinese and English, switchable on the welcome page or at the top of the game screen. The choice is saved in the current browser.
+
+The beginner guide appears on first play. It can be skipped, and reopened at any time via the "How to play" button.
+
+## Local preview and deployment
+
+The whole game is a single HTML file: opening `index.html` in a browser is enough, or host it on any static site.
+
+Run this in the project root:
+
+```bash
+python -m http.server 8000
+```
+
+Then open http://localhost:8000/.
+
+### GitHub Pages setup
+
+1. Open the repository's **Settings → Pages**.
+2. Under **Build and deployment**, choose **Deploy from a branch**.
+3. Select the `main` branch and the `/(root)` directory.
+4. Save the settings and wait for GitHub Pages to finish deploying.
+
+Site URL: https://s230127-lab.github.io/Gomoku-online/
+
+## Project structure
+
+```text
+.
+├── index.html
+├── LICENSE
+├── README.md
+├── README.zh-CN.md
+├── README.en-GB.md
+├── README.en-US.md
+└── .github/
+    └── workflows/
+        └── validate-game.yml
+```
+
+## Automated checks
+
+The **Validate game JavaScript** workflow in GitHub Actions checks the syntax of the JavaScript embedded in `index.html`. Pushes and pull requests touching `index.html` trigger the check.
+
+## License
+
+This project is released under the [MIT License](./LICENSE).
