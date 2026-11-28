@@ -6,7 +6,7 @@ A browser gomoku game with Traditional Chinese as the default interface. Playabl
 
 ## About this project
 
-This project is a gomoku game built around a single web page. The main program is one `index.html` file plus a small bridge in `engine/` that loads the Rapfi engine; no server or database is needed, and the Lv 1–5 computer opponents run entirely in the browser.
+This project is a gomoku game built around a single web page. The main program is an `index.html` shell plus game modules in `js/`, with a small bridge in `engine/` that loads the Rapfi engine; no server or database is needed, and the Lv 1–5 computer opponents run entirely in the browser.
 
 - **Game website:** [GitHub Pages](https://s230127-lab.github.io/Gomoku-online/)
 - **GitHub repository:** https://github.com/s230127-lab/Gomoku-online
@@ -101,6 +101,12 @@ Site URL: https://s230127-lab.github.io/Gomoku-online/
 ```text
 .
 ├── index.html
+├── js/
+│   ├── i18n.js
+│   ├── game-1.js
+│   ├── game-2.js
+│   ├── game-3.js
+│   └── game-4.js
 ├── engine/
 │   ├── engine-worker.js
 │   └── README.md
@@ -116,7 +122,7 @@ Site URL: https://s230127-lab.github.io/Gomoku-online/
 
 ## Automated checks
 
-The **Validate game JavaScript** workflow in GitHub Actions checks the syntax of the JavaScript embedded in `index.html`. Pushes and pull requests touching `index.html` trigger the check.
+The **Validate game JavaScript** workflow in GitHub Actions extracts and syntax-checks the inline boot script inside `index.html` whenever it changes; the page also self-checks at load time that the `js/` game modules loaded completely. Pushes and pull requests touching `index.html` trigger the check.
 
 ## Licence
 
