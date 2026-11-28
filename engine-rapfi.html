@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rapfi browser engine</title>
+<style>
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
+  .progress{position:fixed;left:-10000px;top:0}
+</style>
+</head>
+<body>
+<div class="progress"></div>
+<script>
+(function () {
+  'use strict';
+
+  /* Rapfi WASM engine bridge — mirrors weiqi_online's leela-engine.html pattern.
+   * The engine itself lives in models/rapfi/ (installed by the install-models
+   * workflow from brianhliou/rapfi-wasm v0.1.0: single-threaded SIMD128 WASM,
+   * rapfi.data holds the networks). Protocol: Gomocup (piskvork).
+   * Messages from the parent page:
+   *   {type:'move', id, size, color, moves:[{c,p}...]}  p = y*size+x, y=0 top row
+   *   {type:'stop'}
+   * Messages to the parent page:
+   *   {type:'status', message} | {type:'ready'} | {type:'error', message}
+   *   {type:'move', id, move:{x,y}|null} | {type:'moveError', id, message}
+   */
+
+  var ENGINE_TIMEOUT_TURN = 3000;   // Lv 6 thinking budget per move (ms)
+
+  function notify(type, data) {
+    try { parent.postMessage(Object.assign({ type: type }, data || {}), location.origin); }
+    catch (e) {}
+  }
+
+  function fail(message) {
+    console.error('[Rapfi]', message);
+    notify('error', { message: String(message || 'Rapfi failed to load.') });
+  }
+
+  var worker = null;
+  var pending = null;      // {id, resolve, timer}
+  var seq = 0;
+
+  function engineJsUrl() {
+    return new URL('models/rapfi/rapfi-single-simd128.js', document.baseURI).href;
+  }
+
+  function workerSrc() {
+    return [
+      'var ENGINE_JS = ' + JSON.stringify(engineJsUrl()) + ';',
+      'var TIMEOUT_TURN = ' + ENGINE_TIMEOUT_TURN + ';',
+      'var engine = null;',
+      'function out(line){ postMessage({kind:"stdout", line:String(line)}); }',
+      'function status(msg){ postMessage({kind:"status", message:msg}); }',
+      'self.onmessage = function(ev){',
+      '  var data = ev.data || {};',
+      '  if (data.type === "run") {',
+      '    try {',
+      '      status("loading");',
+      '      importScripts(ENGINE_JS);',
+      '      Rapfi({',
+      '        locateFile: function(f){ return ENGINE_JS.replace(/rapfi-single-simd128\\.js$/, f); },',
+      '        onReceiveStdout: function(line){ out(line); }',
+      '      }).then(function(e){ engine = e; status("ready"); postMessage({kind:"engineReady"}); });',
+      '    } catch (err) { postMessage({kind:"fatal", message:String(err && err.message || err)}); }',
+      '    return;',
+      '  }',
+      '  if (data.type === "command" && engine) {',
+      '    try { engine.sendCommand(data.cmd); } catch (err) { postMessage({kind:"fatal", message:String(err && err.message || err)}); }',
+      '  }',
+      '};'
+    ].join('\n');
+  }
+
+  function spawnWorker() {
+    if (worker) { try { worker.terminate(); } catch (e) {} }
+    worker = new Worker(URL.createObjectURL(new Blob([workerSrc()], { type: 'text/javascript' })));
+    worker.onmessage = onWorkerMessage;
+    worker.onerror = function (e) { fail('Rapfi worker error: ' + (e.message || 'unknown')); };
+    worker.postMessage({ type: 'run' });
+  }
+
+  function onWorkerMessage(ev) {
+    var data = ev.data || {};
+    if (data.kind === 'status') {
+      notify('status', { message: data.message === 'loading'
+        ? 'Loading Rapfi engine…' : 'Preparing Rapfi…' });
+      return;
+    }
+    if (data.kind === 'engineReady') {
+      notify('ready');
+      return;
+    }
+    if (data.kind === 'fatal') {
+      if (pending) {
+        clearTimeout(pending.timer);
+        var p = pending; pending = null;
+        notify('moveError', { id: p.id, message: data.message });
+      } else {
+        fail(data.message);
+      }
+      return;
+    }
+    if (data.kind === 'stdout') {
+      handleStdout(data.line);
+      return;
+    }
+  }
+
+  function handleStdout(raw) {
+    var lines = String(raw == null ? '' : raw).split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (!line || !pending) continue;
+      var m = /^(\d+)\s*,\s*(\d+)\s*$/.exec(line);
+      if (m) {
+        var x = Number(m[1]) - 1, y = Number(m[2]) - 1;
+        clearTimeout(pending.timer);
+        var p = pending; pending = null;
+        if (x < 0 || y < 0) notify('move', { id: p.id, move: null });
+        else notify('move', { id: p.id, move: { x: x, y: y } });
+        return;
+      }
+      if (/^ERROR/i.test(line)) {
+        clearTimeout(pending.timer);
+        var q = pending; pending = null;
+        notify('moveError', { id: q.id, message: line });
+        return;
+      }
+    }
+  }
+
+  function p0(p, size) {
+    // parent coordinates: p = y*size + x with y=0 top row, 0-based
+    return { x: p % size, y: Math.floor(p / size) };
+  }
+
+  function commandList(size, moves) {
+    var cmds = [
+      'START ' + size,
+      'INFO rule 0',                 // freestyle gomoku (no forbidden moves)
+      'INFO timeout_turn ' + ENGINE_TIMEOUT_TURN,
+      'INFO timeout_match 900000'
+    ];
+    if (!moves.length) {
+      cmds.push('BEGIN');            // engine plays the first move on an empty board
+      return cmds;
+    }
+    cmds.push('BOARD');
+    for (var i = 0; i < moves.length; i++) {
+      var c = p0(moves[i].p, size);
+      cmds.push((c.x + 1) + ',' + (c.y + 1));
+    }
+    cmds.push('DONE');
+    return cmds;
+  }
+
+  function handleMove(request) {
+    if (!worker) { notify('moveError', { id: request.id, message: 'Rapfi worker is not running.' }); return; }
+    var id = request.id;
+    var cmds = commandList(request.size || 15, request.moves || []);
+    pending = {
+      id: id,
+      timer: setTimeout(function () {
+        pending = null;
+        notify('moveError', { id: id, message: 'Rapfi command timed out.' });
+      }, 150000)
+    };
+    // The worker executes sendCommand synchronously (the search blocks inside),
+    // so commands are queued through the worker event loop in order.
+    var chain = Promise.resolve();
+    cmds.forEach(function (cmd) {
+      chain = chain.then(function () { worker.postMessage({ type: 'command', cmd: cmd }); });
+    });
+  }
+
+  window.addEventListener('message', function (event) {
+    if (event.source !== parent) return;
+    var data = event.data || {};
+    if (data.type === 'move') handleMove(data);
+    else if (data.type === 'stop') {
+      if (pending) { clearTimeout(pending.timer); pending = null; }
+      spawnWorker();               // terminate the thinking worker and respawn
+    }
+  });
+
+  window.addEventListener('error', function (e) {
+    fail(e.message || 'Rapfi engine runtime error.');
+  });
+
+  spawnWorker();
+})();
+</script>
+</body>
+</html>
