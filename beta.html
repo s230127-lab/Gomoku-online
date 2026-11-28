@@ -1847,8 +1847,8 @@ function wire() {
   $('betaSwitchBtn').addEventListener('click', () => {
     const toBeta = !document.body.classList.contains('beta');
     saveSettings();
-    localStorage.setItem('gomokuBeta', toBeta ? '0' : '1');
-    location.href = toBeta ? 'index.html' : 'beta.html';
+    localStorage.setItem('gomokuBeta', toBeta ? '1' : '0');
+    location.href = toBeta ? 'beta.html' : 'index.html';
   });
   $('googleSignIn').addEventListener('click', handleGoogleAuth);
   $('headerAuth').addEventListener('click', handleGoogleAuth);
