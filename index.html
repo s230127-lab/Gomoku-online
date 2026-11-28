@@ -493,5 +493,14 @@
 <script src="js/game-2.js"></script>
 <script src="js/game-3.js"></script>
 <script src="js/game-4.js"></script>
+<script>
+  /* Boot guard: the js/ modules above define the game in the shared global
+     scope. Fail loudly in the console when a module failed to load. */
+  (function () {
+    if (typeof init !== 'function' || typeof say !== 'function' || typeof draw !== 'function') {
+      console.warn('[Gomoku] some js/ modules failed to load; the game cannot start.');
+    }
+  })();
+</script>
 </body>
 </html>
