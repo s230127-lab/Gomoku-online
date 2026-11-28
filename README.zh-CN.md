@@ -1,129 +1,83 @@
-# 五子棋 Gomoku
+# 五子棋在线 Gomoku Online
 
-以繁体中文为默认界面的浏览器五子棋游戏。可在电脑、平板及手机上游玩，支持人机对弈、同机双人对弈，以及面对面对弈。
+以繁体中文为默认界面的浏览器五子棋游戏，可切换为英文。可在电脑、平板和手机上游玩，支持人机对弈、同机双人对弈，以及面对面对弈。架构与玩法组织对标同系列围棋项目 [weiqi_online](https://github.com/s230127-lab/weiqi_online)。
 
-[繁體中文](./README.md) · [简体中文](./README.zh-CN.md) · [English (UK)](./README.en-GB.md) · [English (US)](./README.en-US.md)
+## 功能
 
-## 项目简介
-
-本项目是一个以单一网页为核心的五子棋游戏。主程序由 `index.html` 与 `js/` 内的游戏模块组成，并通过 `engine/` 内的桥接程序加载 Rapfi 引擎；不需要服务器或数据库，Lv 1–5 的电脑对手完全在浏览器内运算。
-
-- **游戏网站：** [GitHub Pages](https://s230127-lab.github.io/Gomoku-online/)
-- **GitHub 仓库：** https://github.com/s230127-lab/Gomoku-online
-- **主要游戏程序：** [index.html](./index.html)
-
-## 游戏功能
-
-- **三种对弈模式：** 人机对弈、双人对弈、面对面对弈。
-- **六种电脑等级：** Lv 1–5 在浏览器内运算，从随机落子到八层深度搜索；Lv 6 运行真正的 Rapfi 引擎 WebAssembly 版本。
-- **三种棋盘尺寸：** 9 路、13 路及 15 路（标准五子棋棋盘）。
-- **棋色选择：** 人机模式可选择执黑或执白。
-- **对局操作：** 悔棋、提示、认输、新游戏及结束后自动重新开局选项。
-- **计时器：** 显示对局用时，可手动停止及继续。
-- **胜负显示：** 获胜五连会在棋盘上以亮线标示，并提供胜利动画及对局结果页。
-- **面对面版面：** 共用一台平板或笔记本时，白方信息朝向上方、黑方信息朝向下方。
-- **新手导航：** 提供玩法、棋盘与对局操作说明，可在游戏中重新开启。
-- **双语界面：** 繁体中文及英文，可随时切换。
-
-## 开始游戏
-
-打开 [游戏网站](https://s230127-lab.github.io/Gomoku-online/) 即可游玩。建议使用近期版本的 Chrome、Edge、Firefox 或 Safari。
+- **15×15 棋盘，无禁手规则**：黑先白后，先在横、竖或斜线连成五子者胜。
+- **三种对弈模式**：人机对弈、双人对弈、面对面对弈。
+- **六级电脑**：
+  - Lv 1–4：内建启发式搜索与蒙特卡洛模拟（700／2800 次模拟）。
+  - **Lv 5 · Katagomo 模型**（难度等级 5）：KataGomo（[hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo)，KataGo 式 AlphaZero 架构）导出的 ONNX 模型，通过 onnxruntime-web 在浏览器内推理，首次使用时下载。
+  - **Lv 6 · Rapafi 引擎**（难度等级 6）：Rapfi（[dhbloo/rapfi](https://github.com/dhbloo/rapfi)）的浏览器 WASM 构建（[brianhliou/rapfi-wasm](https://github.com/brianhliou/rapfi-wasm) v0.1.0），以 Gomocup 协议在隐藏 iframe 的 Worker 内搜索，首次使用时载入。
+- **棋局分析（Gomocalc）**：按「分析目前局面」或「整局棋谱分析」，即在新标签页打开 Gomoku Calculator（原 [gomocalc.github.io](https://gomocalc.github.io)，现已迁移至 [gomocalc.com](https://gomocalc.com)）并自动带入当前棋局，查看胜率、最佳着法与主要变化；也可直接复制 Gomocalc 格式棋谱（如 `h8i9j10`）到该站粘贴分析。页面另附本机快速形势走势图。
+- **Google 登录与 Firebase 排行榜**：总战绩榜（胜 3 分、和 1 分）与各等级最快取胜时间榜。未设置 Firebase 或未登录时，对弈功能完全不受影响。
+- **新手引导、计时、自动开新局、胜利彩带**等细节。
 
 ## 对弈模式
 
 | 模式 | 说明 |
 | --- | --- |
-| 人机对弈 | 与电脑对弈。可选择 Lv 1–Lv 6、棋盘尺寸，以及自己执黑或执白。 |
-| 双人对弈 | 两位玩家轮流使用同一台设备及同一个棋盘。 |
-| 面对面对弈 | 将平板或笔记本平放在两位玩家中间；白方坐上方、黑方坐下方，双方信息及操作按钮会朝向各自一侧。 |
+| 人机对弈 | 与电脑对弈。可选择 Lv 1–Lv 6，以及自己执黑（先行）或执白。 |
+| 双人对弈 | 两位玩家轮流使用同一台设备和同一个棋盘。 |
+| 面对面对弈 | 将平板或笔记本平放在两位玩家中间；白方坐上方、黑方坐下方，双方信息区会朝向各自一侧。认输需连按两次以防误触。 |
 
-面对面模式适合共用一台设备。认输需要再次确认，以减少误触。
+## 电脑等级与 AI 引擎
 
-## 电脑等级
-
-| 等级 | 名称 | 下棋方式 |
+| 等级 | 引擎 | 说明 |
 | --- | --- | --- |
-| Lv 1 | 入门 | 在已有棋子附近随机选择落点。 |
-| Lv 2 | 初级 | 使用棋形评分（连五、活四、冲四、活三等），并会立即取胜或挡住对方的五连点；落子带有少量随机性。 |
-| Lv 3 | 中级 | 两层 α-β 搜索，会考虑对手的最佳回应。 |
-| Lv 4 | 高级 | 最多四层的 α-β 剪枝搜索（迭代加深，设有时间上限），能处理双活三、四三等复合威胁。 |
-| Lv 5 | Katagomo | 内建深度搜索：最多八层的 α-β 剪枝（迭代加深，每步上限六秒），实力明显强于 Lv 4。 |
-| Lv 6 | Rapfi | 运行真正的 [Rapfi](https://github.com/dotb1ue/rapfi) 引擎（Gomocup 顶级引擎）的 WebAssembly 版本，在后台工作线程中以 Gomocup 协定思考；首次使用需下载约 40 MB 引擎与神经网络文件，载入失败时自动改用 Lv 5 内建搜索。 |
+| Lv 1 | 内建 | 随机落子（有五连即取胜）。 |
+| Lv 2 | 内建 | 战术规则：取胜、挡四、依威胁评分落子。 |
+| Lv 3 | 内建 | 候选点蒙特卡洛模拟（700 次）。 |
+| Lv 4 | 内建 | 更多候选点、更多模拟（2800 次），思考最久的内建等级。 |
+| **Lv 5** | **Katagomo**（难度 5） | Katagomo b24c256 ONNX 模型（88 MB），单次策略推理 + 快速模型价值头重排，开局带少量随机。 |
+| **Lv 6** | **Rapafi**（难度 6） | Rapfi WASM 引擎完整搜索，每手 3 秒预算，通过 Gomocup 协议沟通。 |
 
-Lv 1–5 全部在浏览器内运算，不需要下载模型；Lv 6 首次使用时会从固定的发布来源下载引擎文件（约 40 MB）并由浏览器缓存；实际思考时间会因设备性能及棋盘尺寸而异。
+Katagomo 模型的张量编码语义对应 KataGomo（Gom2024 分支）`NNInputs::fillRowV101`：空间 22 通道（棋盘、当前方、对方、禁手点、VCF 胜点）＋ 全局 39 通道（无禁手规则标记），值头输出「当前方胜／对方胜／无结果」。以上语义已用真实模型做过实测验证（四连必胜点、挡四点、值头视角）。
 
-## 基本规则
+## 棋局分析（Gomocalc）
 
-1. **黑先白后：** 黑方先行，之后双方轮流在棋盘交叉点下一子。
-2. **五连获胜：** 最先把五颗（或以上）同色棋子在横线、直线或斜线上连成一线的一方获胜。
-3. **无禁手自由规则：** 本游戏不设三三、四四或长连禁手；超过五颗的长连同样算胜。
-4. **和棋：** 棋盘下满而没有五连时，对局为和棋。
-5. **认输：** 任何一方可随时认输结束对局；面对面模式会要求再次确认。
+- Gomoku Calculator 原托管于 `gomocalc.github.io`，现整站迁移至 `gomocalc.com`；旧域名的跳转**不保留路径**，因此本项目的分析链接直接指向 `gomocalc.com/#/<棋谱>`，确保棋局自动带入。
+- 棋谱格式与 gomocalc 前端 `posStr` 一致：每手「列字母 + 行号」连写，如 `h8i9j10`。
+- 分析在新标签页进行，计算完全发生在 Gomocalc 网站内；本页内建的黑方形势走势图仅为本机快速估算，仅供参考。
 
-## 操作说明
+## 部署到 GitHub Pages
 
-- **落子：** 点击或触控棋盘交叉点。
-- **悔棋：** 返回之前的局面；人机模式会同时撤回电脑的回应。
-- **提示：** 电脑为目前轮到的一方建议一步，以虚线圆圈标示在棋盘上。
-- **认输：** 结束对局；面对面模式会要求再次确认。
-- **停止计时：** 暂停计时并锁定棋局；继续计时后才能再次操作。
-- **新游戏：** 重新开始，并可更改模式、棋盘尺寸、棋色及电脑等级。
+1. 把整个项目推送到 GitHub 仓库，在仓库 Settings → Pages 选择从 `main` 分支部署。
+2. 首次推送后，手动触发（或由工作流自动运行）**Install AI engine models** 工作流；它会把 Katagomo ONNX 模型与 Rapfi WASM 构建下载到 `models/` 并提交。模型安装完成前，Lv 5／Lv 6 会在首次使用时尝试下载，失败则自动退回 Lv 4。
+3. **Firebase（可选）**：创建 Firebase 项目，启用 Google 登录与 Firestore，然后把配置填入 `index.html`（与 `beta.html`）顶部的 `FIREBASE_CONFIG`，并部署 `firestore.rules`。未填写时登录与排行榜自动停用，游戏正常运行。
 
-## 语言与新手导航
+### 项目结构
 
-游戏界面支持繁体中文及英文，可在欢迎页或游戏画面上方切换。语言选择会保存在当前浏览器。
-
-第一次游玩时会显示新手导航。导航可跳过，亦可在游戏画面按「新手导航」再次开启。
-
-## 本地预览与自行部署
-
-整个游戏由单一 HTML 文件与引擎加载器组成。直接用浏览器打开 `index.html` 即可游玩 Lv 1–5；Lv 6 的 Rapfi 引擎需要在 HTTP 服务器或 GitHub Pages 上加载（本地预览可用下述命令）。
-
-在项目根目录执行：
-
-```bash
-python -m http.server 8000
+```
+├── index.html          # 主游戏（单文件应用：棋盘、AI、Gomocalc 分析、Firebase）
+├── beta.html           # Beta 界面预览（引擎与功能与正式版相同，样式重新设计）
+├── engine-rapfi.html   # Rapfi WASM 引擎桥接页（隐藏 iframe + Worker）
+├── firestore.rules     # Firestore 安全规则（排行榜）
+├── models/
+│   ├── README.md       # 模型文件说明（由工作流安装）
+│   ├── katagomo.onnx   # Lv 5 Katagomo 模型（工作流下载）
+│   └── rapfi/          # Lv 6 Rapafi 构建（工作流下载）
+└── .github/workflows/
+    ├── validate-game.yml    # 内嵌 JavaScript 语法检查
+    └── install-models.yml   # 下载并提交 AI 引擎模型
 ```
 
-然后打开 http://localhost:8000/。
+部署到 GitHub Pages 或其他静态网站主机时，请保留整个项目结构，尤其是 `models/`、`engine-rapfi.html`、`firestore.rules` 和许可文件。
 
-### GitHub Pages 设置
+## 本地运行
 
-1. 打开仓库的 **Settings → Pages**。
-2. 在 **Build and deployment** 选择 **Deploy from a branch**。
-3. 选择 `main` 分支及 `/(root)` 目录。
-4. 保存设置，等待 GitHub Pages 完成部署。
+直接用浏览器打开 `index.html` 即可游玩（Lv 1–4、双人与面对面模式完全离线可用）。Lv 5／Lv 6 与排行榜需要 HTTP 服务：
 
-网站地址：https://s230127-lab.github.io/Gomoku-online/
-
-## 项目结构
-
-```text
-.
-├── index.html
-├── js/
-│   ├── i18n.js
-│   ├── game-1.js
-│   ├── game-2.js
-│   ├── game-3.js
-│   └── game-4.js
-├── engine/
-│   ├── engine-worker.js
-│   └── README.md
-├── LICENSE
-├── README.md
-├── README.zh-CN.md
-├── README.en-GB.md
-├── README.en-US.md
-└── .github/
-    └── workflows/
-        └── validate-game.yml
+```sh
+python3 -m http.server 8000
+# 然后打开 http://localhost:8000/
 ```
 
-## 自动检查
+## 致谢与许可
 
-GitHub Actions 中的 **Validate game JavaScript** 工作流程会在 `index.html` 变更时抽取页面内嵌的启动自检脚本并检查其语法；页面加载时也会自我检查 `js/` 游戏模块是否完整加载。对 `index.html` 的 push 或 pull request 都会触发检查。
-
-## 授权
-
-本项目以 [MIT 授权](./LICENSE) 发布。Lv 6 使用的 Rapfi 引擎为独立组件，以 GPL-3.0-or-later 授权发布（见 [engine/README.md](./engine/README.md)）；本仓库仅加载其未经修改的浏览器版本并标明来源。
+- 架构对标 [weiqi_online](https://github.com/s230127-lab/weiqi_online)。
+- [KataGomo](https://github.com/hzyhhzy/KataGomo)（Katagomo 模型，见 `KATAGOMO_LICENSE.txt`）。
+- [Rapfi](https://github.com/dhbloo/rapfi) 引擎及其浏览器构建 [rapfi-wasm](https://github.com/brianhliou/rapfi-wasm)（GPL-3.0，见 `RAPFI_LICENSE.txt`；网络文件 CC0）。
+- [Gomoku Calculator (Gomocalc)](https://gomocalc.com/)（原 gomocalc.github.io）线上棋局分析。
+- [onnxruntime-web](https://github.com/microsoft/onnxruntime) 与 [Chart.js](https://www.chartjs.org/)。
