@@ -1,129 +1,83 @@
-# Gomoku 五子棋
+# Gomoku Online
 
-A browser gomoku game with Traditional Chinese as the default interface. Playable on computers, tablets and phones, with games against the computer, two players on one device, and face-to-face play.
-
-[繁體中文](./README.md) · [简体中文](./README.zh-CN.md) · [English (UK)](./README.en-GB.md) · [English (US)](./README.en-US.md)
-
-## About this project
-
-This project is a gomoku game built around a single web page. The main program is an `index.html` shell plus game modules in `js/`, with a small bridge in `engine/` that loads the Rapfi engine; no server or database is needed, and the Lv 1–5 computer opponents run entirely in the browser.
-
-- **Game website:** [GitHub Pages](https://s230127-lab.github.io/Gomoku-online/)
-- **GitHub repository:** https://github.com/s230127-lab/Gomoku-online
-- **Main game program:** [index.html](./index.html)
+A browser-based Gomoku (five-in-a-row) game with Traditional Chinese as the default interface, switchable to English. Playable on desktop, tablet and mobile against the computer, with two-player and face-to-face modes. The architecture and feature layout mirror the companion Go project [weiqi_online](https://github.com/s230127-lab/weiqi_online).
 
 ## Features
 
-- **Three play modes:** versus the computer, two players, face-to-face.
-- **Six computer levels:** Lv 1–5 run in the browser, from random moves to a deep eight-ply search; Lv 6 runs the real Rapfi engine compiled to WebAssembly.
-- **Three board sizes:** 9×9, 13×13 and 15×15 (the standard gomoku board).
-- **Colour choice:** in computer mode, choose to play Black or White.
-- **Game controls:** undo, hint, resign, new game, and an option to restart automatically after finishing.
-- **Timer:** shows the game duration; can be stopped and resumed manually.
-- **Win display:** the winning line is highlighted on the board, with a victory animation and a result page.
-- **Face-to-face layout:** when sharing a tablet or laptop, White's information faces up and Black's faces down.
-- **Beginner guide:** explains how to play, with an option to reopen it during the game.
-- **Bilingual interface:** Traditional Chinese and English, switchable at any time.
+- **15×15 board, free-style rules**: Black moves first; the first player to make a row of five (horizontally, vertically or diagonally) wins.
+- **Three game modes**: human vs computer, two players on one device, and face-to-face play.
+- **Six computer levels**:
+  - Lv 1–4: built-in heuristic search and Monte-Carlo playouts (700 / 2800 playouts).
+  - **Lv 5 · Katagomo model** (strength level 5): an ONNX model exported from KataGomo ([hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo), a KataGo-style AlphaZero architecture), running in the browser via onnxruntime-web; downloaded on first use.
+  - **Lv 6 · Rapafi engine** (strength level 6): the browser WASM build of Rapfi ([dhbloo/rapfi](https://github.com/dhbloo/rapfi), [brianhliou/rapfi-wasm](https://github.com/brianhliou/rapfi-wasm) v0.1.0), searching inside a Worker in a hidden iframe over the Gomocup protocol; loads on first use.
+- **Position analysis (Gomocalc)**: press "Analyse current position" or "Analyse whole game" to open Gomoku Calculator (originally [gomocalc.github.io](https://gomocalc.github.io), now [gomocalc.com](https://gomocalc.com)) in a new tab with the current game preloaded, showing win rate, best moves and main lines. The move list can also be copied in Gomocalc format (e.g. `h8i9j10`) and pasted there. A local quick evaluation chart is also built in.
+- **Google sign-in and a Firebase leaderboard**: an overall ranking (win 3 pts, draw 1 pt) plus fastest-win boards per level. Without Firebase or sign-in, playing works exactly the same.
+- Guided tutorial, timer, auto-restart, win confetti and other touches.
 
-## Getting started
-
-Open the [game website](https://s230127-lab.github.io/Gomoku-online/) to play. A recent version of Chrome, Edge, Firefox or Safari is recommended.
-
-## Play modes
+## Game modes
 
 | Mode | Description |
 | --- | --- |
-| Versus computer | Play against the computer. Choose Lv 1–Lv 6, the board size and your colour. |
-| Two players | Two players take turns on the same device and board. |
-| Face-to-face | Place the tablet or laptop between the two players; White sits at the top, Black at the bottom, and each side's information and buttons face them. |
+| Human vs CPU | Choose Lv 1–Lv 6 and play Black (first) or White. |
+| Two players | Take turns on the same device and board. |
+| Face to face | Lay the tablet or laptop flat between the two players; White sits at the top, Black at the bottom, and each side's info panel faces its player. Resign requires a second confirming press. |
 
-Face-to-face mode suits a shared device. Resigning requires a second confirmation to reduce accidental taps.
+## Computer levels and AI engines
 
-## Computer levels
-
-| Level | Name | How it plays |
+| Level | Engine | Description |
 | --- | --- | --- |
-| Lv 1 | Beginner | Chooses random points near existing stones. |
-| Lv 2 | Easy | Uses pattern scoring (five, open four, four, open three and so on); takes immediate wins and blocks the opponent's five-in-a-row points, with a little randomness. |
-| Lv 3 | Intermediate | Two-ply alpha-beta search that considers the opponent's best reply. |
-| Lv 4 | Advanced | Alpha-beta search up to four plies deep (iterative deepening with a time limit); handles double open threes, four-three forks and other compound threats. |
-| Lv 5 | Katagomo | Built-in deep search: alpha-beta pruning of up to eight plies (iterative deepening, up to six seconds per move), clearly stronger than Lv 4. |
-| Lv 6 | Rapfi | Runs the real [Rapfi](https://github.com/dotb1ue/rapfi) engine (a top Gomocup engine) compiled to WebAssembly, thinking in a background worker over the Gomocup protocol; about 40 MB of engine and network files are downloaded on first use, with an automatic fallback to the built-in Lv 5 search if loading fails. |
+| Lv 1 | Built-in | Random moves (takes a five when available). |
+| Lv 2 | Built-in | Tactical rules: win, block fours, threat-scored moves. |
+| Lv 3 | Built-in | Monte-Carlo playouts on candidate moves (700 playouts). |
+| Lv 4 | Built-in | More candidates and playouts (2800) — the strongest built-in level. |
+| **Lv 5** | **Katagomo** (level 5) | Katagomo b24c256 ONNX model (88 MB); one policy pass per move, value-head re-ranking when fast, slight opening variety. |
+| **Lv 6** | **Rapafi** (level 6) | Full Rapfi WASM search with a 3-second budget per move, communicated over the Gomocup protocol. |
 
-Lv 1–5 all run in the browser and no model is downloaded. Lv 6 downloads the engine files (about 40 MB) from a pinned distribution on first use and the browser caches them. Actual thinking time varies with device performance and board size.
+The Katagomo tensor encoding follows KataGomo (branch Gom2024) `NNInputs::fillRowV101`: 22 spatial channels (board, current player, opponent, forbidden points, VCF win point) plus 39 global channels (free-style rule flag), and the value head outputs current-player win / opponent win / no-result. These semantics were verified against the real model (forced-five completion, four-blocking, value perspective).
 
-## Basic rules
+## Position analysis (Gomocalc)
 
-1. **Black plays first:** Black moves first, then players alternate placing stones on the intersections.
-2. **Five in a row wins:** the first side to align five or more stones horizontally, vertically or diagonally wins.
-3. **Free-style rules:** there are no forbidden moves; overlines of six or more stones also win.
-4. **Draw:** if the board fills up without five in a row, the game is a draw.
-5. **Resign:** either side may resign at any time; face-to-face mode asks for confirmation.
+- Gomoku Calculator was originally hosted at `gomocalc.github.io` and has moved to `gomocalc.com`. The old domain's redirect **does not preserve the path**, so analysis links in this project point directly at `gomocalc.com/#/<move-list>` so the position is carried over.
+- The move-list format matches gomocalc's front-end `posStr`: each move is a column letter plus row number, concatenated (e.g. `h8i9j10`).
+- Analysis runs in a new tab and all computation happens on the Gomocalc site. The built-in Black-evaluation chart is only a local quick estimate for reference.
 
-## Controls
+## Deploying to GitHub Pages
 
-- **Place a stone:** click or tap an intersection.
-- **Undo:** return to the previous position; in computer mode the computer's reply is undone as well.
-- **Hint:** the computer suggests a move for the side to play, shown as a dashed ring on the board.
-- **Resign:** end the game; face-to-face mode asks for confirmation.
-- **Stop timer:** pause the clock and lock the board; play resumes after the timer continues.
-- **New game:** restart, changing the mode, board size, colour and computer level.
+1. Push the whole project to a GitHub repository, then in Settings → Pages deploy from the `main` branch.
+2. After the first push, run the **Install AI engine models** workflow (or let it run automatically); it downloads the Katagomo ONNX model and the Rapfi WASM build into `models/` and commits them. Until then, Lv 5 / Lv 6 attempt the download on first use and fall back to Lv 4 on failure.
+3. **Firebase (optional)**: create a Firebase project, enable Google sign-in and Firestore, fill `FIREBASE_CONFIG` at the top of `index.html` (and `beta.html`), and deploy `firestore.rules`. If left unfilled, sign-in and the leaderboard stay disabled and the game works normally.
 
-## Language and beginner guide
+### Project structure
 
-The interface supports Traditional Chinese and English, switchable on the welcome page or at the top of the game screen. The choice is saved in the current browser.
-
-The beginner guide appears on first play. It can be skipped, and reopened at any time via the "How to play" button.
-
-## Local preview and deployment
-
-The game consists of a single HTML file plus the engine loader. Opening `index.html` directly in a browser is enough for Lv 1–5; the Lv 6 Rapfi engine needs to be served over HTTP or GitHub Pages (use the command below for a local preview).
-
-Run this in the project root:
-
-```bash
-python -m http.server 8000
+```
+├── index.html          # Main game (single-file app: board, AI, Gomocalc analysis, Firebase)
+├── beta.html           # Beta UI preview (same engine and features, redesigned styling)
+├── engine-rapfi.html   # Rapfi WASM engine bridge (hidden iframe + Worker)
+├── firestore.rules     # Firestore security rules (leaderboard)
+├── models/
+│   ├── README.md       # Model file notes (installed by the workflow)
+│   ├── katagomo.onnx   # Lv 5 Katagomo model (downloaded by the workflow)
+│   └── rapfi/          # Lv 6 Rapfi build (downloaded by the workflow)
+└── .github/workflows/
+    ├── validate-game.yml    # Inline JavaScript syntax check
+    └── install-models.yml   # Download and commit AI engine models
 ```
 
-Then open http://localhost:8000/.
+When deploying to GitHub Pages or any other static host, keep the full project structure — especially `models/`, `engine-rapfi.html`, `firestore.rules` and the licence files.
 
-### GitHub Pages setup
+## Running locally
 
-1. Open the repository's **Settings → Pages**.
-2. Under **Build and deployment**, choose **Deploy from a branch**.
-3. Select the `main` branch and the `/(root)` directory.
-4. Save the settings and wait for GitHub Pages to finish deploying.
+Open `index.html` in a browser to play (Lv 1–4, two-player and face-to-face modes work fully offline). Lv 5 / Lv 6 and the leaderboard need an HTTP server:
 
-Site URL: https://s230127-lab.github.io/Gomoku-online/
-
-## Project structure
-
-```text
-.
-├── index.html
-├── js/
-│   ├── i18n.js
-│   ├── game-1.js
-│   ├── game-2.js
-│   ├── game-3.js
-│   └── game-4.js
-├── engine/
-│   ├── engine-worker.js
-│   └── README.md
-├── LICENSE
-├── README.md
-├── README.zh-CN.md
-├── README.en-GB.md
-├── README.en-US.md
-└── .github/
-    └── workflows/
-        └── validate-game.yml
+```sh
+python3 -m http.server 8000
+# then open http://localhost:8000/
 ```
 
-## Automated checks
+## Credits and licences
 
-The **Validate game JavaScript** workflow in GitHub Actions extracts and syntax-checks the inline boot script inside `index.html` whenever it changes; the page also self-checks at load time that the `js/` game modules loaded completely. Pushes and pull requests touching `index.html` trigger the check.
-
-## Licence
-
-This project is released under the [MIT Licence](./LICENSE). The Rapfi engine used by Lv 6 is a separate component released under GPL-3.0-or-later (see [engine/README.md](./engine/README.md)); this repository loads an unmodified browser build of it with attribution.
+- Architecture mirrors [weiqi_online](https://github.com/s230127-lab/weiqi_online).
+- [KataGomo](https://github.com/hzyhhzy/KataGomo) (Katagomo model, see `KATAGOMO_LICENSE.txt`).
+- The [Rapfi](https://github.com/dhbloo/rapfi) engine and its browser build [rapfi-wasm](https://github.com/brianhliou/rapfi-wasm) (GPL-3.0, see `RAPFI_LICENSE.txt`; network files CC0).
+- [Gomoku Calculator (Gomocalc)](https://gomocalc.com/) (originally gomocalc.github.io) for online position analysis.
+- [onnxruntime-web](https://github.com/microsoft/onnxruntime) and [Chart.js](https://www.chartjs.org/).
