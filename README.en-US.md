@@ -6,7 +6,7 @@ A browser gomoku game with Traditional Chinese as the default interface. Playabl
 
 ## About this project
 
-This project is a gomoku game built around a single web page. The whole game consists of one `index.html` file; no server, database or external model is needed. The computer opponent's search and scoring run entirely in the browser.
+This project is a gomoku game built around a single web page. The main program is one `index.html` file plus a small bridge in `engine/` that loads the Rapfi engine; no server or database is needed, and the Lv 1–5 computer opponents run entirely in the browser.
 
 - **Game website:** [GitHub Pages](https://s230127-lab.github.io/Gomoku-online/)
 - **GitHub repository:** https://github.com/s230127-lab/Gomoku-online
@@ -15,7 +15,7 @@ This project is a gomoku game built around a single web page. The whole game con
 ## Features
 
 - **Three play modes:** versus the computer, two players, face-to-face.
-- **Four computer levels:** Lv 1–4 all run in the browser, from random moves to alpha-beta pruning search.
+- **Six computer levels:** Lv 1–5 run in the browser, from random moves to a deep eight-ply search; Lv 6 runs the real Rapfi engine compiled to WebAssembly.
 - **Three board sizes:** 9×9, 13×13 and 15×15 (the standard gomoku board).
 - **Color choice:** in computer mode, choose to play Black or White.
 - **Game controls:** undo, hint, resign, new game, and an option to restart automatically after finishing.
@@ -33,7 +33,7 @@ Open the [game website](https://s230127-lab.github.io/Gomoku-online/) to play. A
 
 | Mode | Description |
 | --- | --- |
-| Versus computer | Play against the computer. Choose Lv 1–Lv 4, the board size and your color. |
+| Versus computer | Play against the computer. Choose Lv 1–Lv 6, the board size and your color. |
 | Two players | Two players take turns on the same device and board. |
 | Face-to-face | Place the tablet or laptop between the two players; White sits at the top, Black at the bottom, and each side's information and buttons face them. |
 
@@ -47,8 +47,10 @@ Face-to-face mode suits a shared device. Resigning requires a second confirmatio
 | Lv 2 | Easy | Uses pattern scoring (five, open four, four, open three and so on); takes immediate wins and blocks the opponent's five-in-a-row points, with a little randomness. |
 | Lv 3 | Intermediate | Two-ply alpha-beta search that considers the opponent's best reply. |
 | Lv 4 | Advanced | Alpha-beta search up to four plies deep (iterative deepening with a time limit); handles double open threes, four-three forks and other compound threats. |
+| Lv 5 | Katagomo | Built-in deep search: alpha-beta pruning of up to eight plies (iterative deepening, up to six seconds per move), clearly stronger than Lv 4. |
+| Lv 6 | Rapfi | Runs the real [Rapfi](https://github.com/dotb1ue/rapfi) engine (a top Gomocup engine) compiled to WebAssembly, thinking in a background worker over the Gomocup protocol; about 40 MB of engine and network files are downloaded on first use, with an automatic fallback to the built-in Lv 5 search if loading fails. |
 
-Every level runs in the browser and no model is downloaded. Actual thinking time varies with device performance and board size.
+Lv 1–5 all run in the browser and no model is downloaded. Lv 6 downloads the engine files (about 40 MB) from a pinned distribution on first use and the browser caches them. Actual thinking time varies with device performance and board size.
 
 ## Basic rules
 
@@ -75,7 +77,7 @@ The beginner guide appears on first play. It can be skipped, and reopened at any
 
 ## Local preview and deployment
 
-The whole game is a single HTML file: opening `index.html` in a browser is enough, or host it on any static site.
+The game consists of a single HTML file plus the engine loader. Opening `index.html` directly in a browser is enough for Lv 1–5; the Lv 6 Rapfi engine needs to be served over HTTP or GitHub Pages (use the command below for a local preview).
 
 Run this in the project root:
 
@@ -99,6 +101,9 @@ Site URL: https://s230127-lab.github.io/Gomoku-online/
 ```text
 .
 ├── index.html
+├── engine/
+│   ├── engine-worker.js
+│   └── README.md
 ├── LICENSE
 ├── README.md
 ├── README.zh-CN.md
@@ -115,4 +120,4 @@ The **Validate game JavaScript** workflow in GitHub Actions checks the syntax of
 
 ## License
 
-This project is released under the [MIT License](./LICENSE).
+This project is released under the [MIT License](./LICENSE). The Rapfi engine used by Lv 6 is a separate component released under GPL-3.0-or-later (see [engine/README.md](./engine/README.md)); this repository loads an unmodified browser build of it with attribution.
