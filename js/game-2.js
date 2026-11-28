@@ -297,3 +297,4 @@
   }
 
   function clearHint() { hintCell = null; }
+
