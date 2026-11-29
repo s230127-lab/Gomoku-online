@@ -2306,7 +2306,7 @@ function chartConfig(labels, data) {
         } else if (p.k === 's') {
           p.vy += .09; p.x += p.vx; p.y += p.vy;
           if (p.y > h - p.r) { p.y = h - p.r; p.vy *= -.45; if (Math.abs(p.vy) < 1) p.vy = 0; p.vx *= .8; }
-          const gr = g.createRadialGradient(p.x - p.r * .3, p.y - p.r * .35, r * .1, p.x, p.y, p.r);
+          const gr = g.createRadialGradient(p.x - p.r * .3, p.y - p.r * .35, p.r * .1, p.x, p.y, p.r);
           if (p.col === 'b') { gr.addColorStop(0, '#5b5b58'); gr.addColorStop(1, '#0d0d0c'); }
           else { gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#cbc8bd'); }
           g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fillStyle = gr; g.fill();
