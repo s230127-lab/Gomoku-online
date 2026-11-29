@@ -47,7 +47,7 @@ Katagomo 模型的張量編碼語義對應 KataGomo（Gom2024 分支）`NNInputs
 
 1. 把整個專案推送到 GitHub 倉庫，在倉庫 Settings → Pages 選擇從 `main` 分支部署。
 2. 首次推送後，手動觸發（或由工作流自動運行）**Install AI engine models** 工作流；它會把 Katagomo ONNX 模型與 Rapfi WASM 構建下載到 `models/` 並提交。模型安裝完成前，Lv 5／Lv 6 會在首次使用時嘗試下載，失敗則自動退回 Lv 4。
-3. **Firebase（可選）**：建立 Firebase 專案，啟用 Google 登入與 Firestore，然後把設定填入 `index.html`頂部的 `FIREBASE_CONFIG`，並部署 `firestore.rules`。未填寫時登入與排行榜自動停用，遊戲正常運行。
+3. **Firebase（可選）**：目前 `index.html` 已設定此專案的 Firebase Web app。請在 Firebase Console → Authentication → Sign-in method 啟用 Google；再到 Authentication → Settings → Authorized domains 加入 `s230127-lab.github.io`（只填主機名稱，不要加 `https://` 或路徑）。建立 Firestore 並部署 `firestore.rules`。若你在 Google Cloud Console 限制 Web API key，網站來源限制需允許 `https://s230127-lab.github.io/*`；API restrictions 需保留 `identitytoolkit.googleapis.com`（Identity Toolkit API）及 `securetoken.googleapis.com`（Token Service API）。使用其他 Firebase 專案時，請以該專案 Firebase Console 的 Web app configuration 替換 `index.html` 內的 `firebaseConfig`。
 
 ### 專案結構
 
