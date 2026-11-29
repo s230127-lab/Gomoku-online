@@ -9,7 +9,7 @@ A browser-based Gomoku (five-in-a-row) game with Traditional Chinese as the defa
 - **Six computer levels**:
   - Lv 1–4: built-in heuristic search and Monte-Carlo playouts (700 / 2800 playouts).
   - **Lv 5 · Katagomo model** (strength level 5): an ONNX model exported from KataGomo ([hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo), a KataGo-style AlphaZero architecture), running in the browser via onnxruntime-web; downloaded on first use.
-  - **Lv 6 · Rapafi engine** (strength level 6): the browser WASM build of Rapfi ([dhbloo/rapfi](https://github.com/dhbloo/rapfi), [brianhliou/rapfi-wasm](https://github.com/brianhliou/rapfi-wasm) v0.1.0), searching inside a Worker in a hidden iframe over the Gomocup protocol; loads on first use.
+  - **Lv 6 · Rapfi engine** (strength level 6): the browser WASM build of Rapfi ([dhbloo/rapfi](https://github.com/dhbloo/rapfi), [brianhliou/rapfi-wasm](https://github.com/brianhliou/rapfi-wasm) v0.1.0), searching inside a Worker in a hidden iframe over the Gomocup protocol; loads on first use.
 - **Position analysis (Gomocalc)**: press "Analyse current position" or "Analyse whole game" to open Gomoku Calculator (originally [gomocalc.github.io](https://gomocalc.github.io), now [gomocalc.com](https://gomocalc.com)) in a new tab with the current game preloaded, showing win rate, best moves and main lines. The move list can also be copied in Gomocalc format (e.g. `h8i9j10`) and pasted there. A local quick evaluation chart is also built in.
 - **Google sign-in and a Firebase leaderboard**: an overall ranking (win 3 pts, draw 1 pt) plus fastest-win boards per level. Without Firebase or sign-in, playing works exactly the same.
 - Guided tutorial, timer, auto-restart, win confetti and other touches.
@@ -31,7 +31,7 @@ A browser-based Gomoku (five-in-a-row) game with Traditional Chinese as the defa
 | Lv 3 | Built-in | Monte-Carlo playouts on candidate moves (700 playouts). |
 | Lv 4 | Built-in | More candidates and playouts (2800) — the strongest built-in level. |
 | **Lv 5** | **Katagomo** (level 5) | Katagomo b24c256 ONNX model (88 MB); one policy pass per move, value-head re-ranking when fast, slight opening variety. |
-| **Lv 6** | **Rapafi** (level 6) | Full Rapfi WASM search with a 3-second budget per move, communicated over the Gomocup protocol. |
+| **Lv 6** | **Rapfi** (level 6) | Full Rapfi WASM search with a 3-second budget per move, communicated over the Gomocup protocol. |
 
 The Katagomo tensor encoding follows KataGomo (branch Gom2024) `NNInputs::fillRowV101`: 22 spatial channels (board, current player, opponent, forbidden points, VCF win point) plus 39 global channels (free-style rule flag), and the value head outputs current-player win / opponent win / no-result. These semantics were verified against the real model (forced-five completion, four-blocking, value perspective).
 
@@ -56,7 +56,7 @@ The Katagomo tensor encoding follows KataGomo (branch Gom2024) `NNInputs::fillRo
 ├── models/
 │   ├── README.md       # Model file notes (installed by the workflow)
 │   ├── katagomo.onnx   # Lv 5 Katagomo model (downloaded by the workflow)
-│   └── rapfi/          # Lv 6 Rapafi build (downloaded by the workflow)
+│   └── rapfi/          # Lv 6 Rapfi build (downloaded by the workflow)
 └── .github/workflows/
     ├── validate-game.yml    # Inline JavaScript syntax check
     └── install-models.yml   # Download and commit AI engine models
