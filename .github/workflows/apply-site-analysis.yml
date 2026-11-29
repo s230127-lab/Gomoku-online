@@ -26,10 +26,10 @@ jobs:
           #!/usr/bin/env python3
           # Build: remove external gomocalc.com analysis; implement in-site 棋局分析 via the
           # embedded Rapfi WASM engine (same engine as dotb1ue/gomoku-calculator).
-          # Inputs : {index.html,beta.html,engine-rapfi.html,install-models.yml} from the checkout.
+          # Inputs : index.html, beta.html, engine-rapfi.html and the installed Rapfi WASM files.
           # Rapfi WASM engine (js/wasm/data) is downloaded from the brianhliou/rapfi-wasm
           # v0.1.0 release into models/rapfi/ if not present, checksum-verified, then patched.
-          # Outputs: {index.html,beta.html,engine-rapfi.html,install-models.yml,models/rapfi/*} edited in place.
+          # Outputs: index.html, beta.html, engine-rapfi.html and the patched models/rapfi glue.
           import os, sys, subprocess, re
 
           SRC = '.'
@@ -1034,39 +1034,9 @@ jobs:
           else:
               print('models/rapfi/rapfi-single-simd128.js already patched (idempotent skip).')
 
-          # ---------------- install-models.yml: add glue patch step ----------------
-
-          YML_PATH = os.path.join('.github', 'workflows', 'install-models.yml')
-          YML = load(YML_PATH)
-          YML_OLD = '''          cd models/rapfi
-                    grep -v '  SHA256SUMS$' SHA256SUMS | sha256sum -c -
-                    ls -la
-          '''
-          YML_NEW = '''          cd models/rapfi
-                    grep -v '  SHA256SUMS$' SHA256SUMS | grep -v 'rapfi-single-simd128.js$' | sha256sum -c -
-                    ls -la
-
-                - name: Patch rapfi glue for batched commands
-                  run: |
-                    python3 - <<'PY'
-                    p = 'models/rapfi/rapfi-single-simd128.js'
-                    s = open(p, encoding='utf-8').read()
-                    old = 'Module.sendCommand=function(m){a.push(m+"\\\\n");k()}'
-                    new = 'Module.sendCommand=function(m){a.push(m+"\\\\n")};Module.pumpOnce=k'
-                    if old in s:
-                        assert s.count(old) == 1, 'rapfi glue anchor not unique'
-                        open(p, 'w', encoding='utf-8').write(s.replace(old, new))
-                        print('rapfi glue patched: sendCommand=push-only, pumpOnce exposed')
-                    else:
-                        assert new in s, 'rapfi glue anchor missing (unexpected content)'
-                        print('rapfi glue already patched, skipping')
-                    PY
-          '''
-          cnt = YML.count(YML_OLD)
-          if cnt != 1:
-              sys.exit(f'FATAL install-models.yml: anchor count={cnt}')
-          n5 = save(YML_PATH, YML.replace(YML_OLD, YML_NEW))
-          print(f'install-models.yml -> {n5} bytes')
+          # install-models.yml is maintained separately; its Rapfi glue patch step
+          # is updated directly so this workflow never needs permission to push
+          # changes under .github/workflows/.
 
           # ---------------- sanity checks ----------------
 
