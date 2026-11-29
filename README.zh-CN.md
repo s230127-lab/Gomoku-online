@@ -9,7 +9,7 @@
 - **六级电脑**：
   - Lv 1–4：内建启发式搜索与蒙特卡洛模拟（700／2800 次模拟）。
   - **Lv 5 · Katagomo 模型**（难度等级 5）：KataGomo（[hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo)，KataGo 式 AlphaZero 架构）导出的 ONNX 模型，通过 onnxruntime-web 在浏览器内推理，首次使用时下载。
-  - **Lv 6 · Rapafi 引擎**（难度等级 6）：Rapfi（[dhbloo/rapfi](https://github.com/dhbloo/rapfi)）的浏览器 WASM 构建（[brianhliou/rapfi-wasm](https://github.com/brianhliou/rapfi-wasm) v0.1.0），以 Gomocup 协议在隐藏 iframe 的 Worker 内搜索，首次使用时载入。
+  - **Lv 6 · Rapfi 引擎**（难度等级 6）：Rapfi（[dhbloo/rapfi](https://github.com/dhbloo/rapfi)）的浏览器 WASM 构建（[brianhliou/rapfi-wasm](https://github.com/brianhliou/rapfi-wasm) v0.1.0），以 Gomocup 协议在隐藏 iframe 的 Worker 内搜索，首次使用时载入。
 - **棋局分析（Gomocalc）**：按「分析目前局面」或「整局棋谱分析」，即在新标签页打开 Gomoku Calculator（原 [gomocalc.github.io](https://gomocalc.github.io)，现已迁移至 [gomocalc.com](https://gomocalc.com)）并自动带入当前棋局，查看胜率、最佳着法与主要变化；也可直接复制 Gomocalc 格式棋谱（如 `h8i9j10`）到该站粘贴分析。页面另附本机快速形势走势图。
 - **Google 登录与 Firebase 排行榜**：总战绩榜（胜 3 分、和 1 分）与各等级最快取胜时间榜。未设置 Firebase 或未登录时，对弈功能完全不受影响。
 - **新手引导、计时、自动开新局、胜利彩带**等细节。
@@ -31,7 +31,7 @@
 | Lv 3 | 内建 | 候选点蒙特卡洛模拟（700 次）。 |
 | Lv 4 | 内建 | 更多候选点、更多模拟（2800 次），思考最久的内建等级。 |
 | **Lv 5** | **Katagomo**（难度 5） | Katagomo b24c256 ONNX 模型（88 MB），单次策略推理 + 快速模型价值头重排，开局带少量随机。 |
-| **Lv 6** | **Rapafi**（难度 6） | Rapfi WASM 引擎完整搜索，每手 3 秒预算，通过 Gomocup 协议沟通。 |
+| **Lv 6** | **Rapfi**（难度 6） | Rapfi WASM 引擎完整搜索，每手 3 秒预算，通过 Gomocup 协议沟通。 |
 
 Katagomo 模型的张量编码语义对应 KataGomo（Gom2024 分支）`NNInputs::fillRowV101`：空间 22 通道（棋盘、当前方、对方、禁手点、VCF 胜点）＋ 全局 39 通道（无禁手规则标记），值头输出「当前方胜／对方胜／无结果」。以上语义已用真实模型做过实测验证（四连必胜点、挡四点、值头视角）。
 
@@ -56,7 +56,7 @@ Katagomo 模型的张量编码语义对应 KataGomo（Gom2024 分支）`NNInputs
 ├── models/
 │   ├── README.md       # 模型文件说明（由工作流安装）
 │   ├── katagomo.onnx   # Lv 5 Katagomo 模型（工作流下载）
-│   └── rapfi/          # Lv 6 Rapafi 构建（工作流下载）
+│   └── rapfi/          # Lv 6 Rapfi 构建（工作流下载）
 └── .github/workflows/
     ├── validate-game.yml    # 内嵌 JavaScript 语法检查
     └── install-models.yml   # 下载并提交 AI 引擎模型
