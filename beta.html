@@ -1115,6 +1115,11 @@
       analysisChartLabel:'analysisGameTitle',analysisTreeHint:'analysisTreeHint',posStrLabel:'posStrLabel'
     };
     for (const [id,key] of Object.entries(labels)) if ($(id)) $(id).textContent = say(key);
+    // Keep the compact in-game header action short; the welcome-page sign-in
+    // button uses the longer explanatory label from the translations.
+    $('headerAuth').textContent = currentUser
+      ? (language === 'en' ? 'Sign out' : '登出')
+      : (language === 'en' ? 'Google sign-in' : 'Google 登入');
     $('welcomeTitle').textContent = say('homeTitle');
     $('welcomeSubtitle').textContent = say('welcomeSubtitle');
     if ($('gameTimerLabel')) $('gameTimerLabel').textContent = say('timerLabel');
