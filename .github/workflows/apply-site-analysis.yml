@@ -1,0 +1,1081 @@
+name: Apply in-site Rapfi analysis patch
+
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-site-analysis.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-site-analysis
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Apply in-site analysis patch
+        run: |
+          python3 - <<'PYEOF'
+          #!/usr/bin/env python3
+          # Build: remove external gomocalc.com analysis; implement in-site 棋局分析 via the
+          # embedded Rapfi WASM engine (same engine as dotb1ue/gomoku-calculator).
+          # Inputs : /tmp/fresh/{index.html,beta.html,engine-rapfi.html,rapfi-single-simd128.js,install-models.yml}
+          # Outputs: /tmp/build/{index.html,beta.html,engine-rapfi.html,rapfi-single-simd128.js,install-models.yml}
+          import os, sys, subprocess, re
+
+          SRC = '.'
+          OUT = '.'
+
+          def load(name):
+              with open(os.path.join(SRC, name), encoding='utf-8') as f:
+                  return f.read()
+
+          def save(name, s):
+              with open(os.path.join(OUT, name), 'w', encoding='utf-8') as f:
+                  f.write(s)
+              return len(s.encode('utf-8'))
+
+          def apply(s, reps, path):
+              for i, (old, new) in enumerate(reps):
+                  cnt = s.count(old)
+                  if cnt != 1:
+                      sys.exit(f'FATAL {path}: anchor #{i} count={cnt}\n>>> {old[:120]!r}')
+                  s = s.replace(old, new)
+              return s
+
+          INDEX = load('index.html')
+          BETA  = load('beta.html')
+
+          # ---------------- shared replacements for index.html and beta.html ----------------
+
+          SHARED = []
+
+          # (1) meta description
+          SHARED.append((
+          '<meta name="description" content="15×15 五子棋線上對弈：人機對弈（Katagomo Lv 5、Rapafi Lv 6）、雙人對弈、面對面對弈，並可一鍵使用 Gomoku Calculator（gomocalc.github.io）分析棋局。">',
+          '<meta name="description" content="15×15 五子棋線上對弈：人機對弈（Katagomo Lv 5、Rapafi Lv 6）、雙人對弈、面對面對弈，並可離線以內建引擎分析棋局。">'))
+
+          # (2) analysis panel HTML
+          OLD_PANEL = '''<section class="ai-analysis" id="aiAnalysisPanel" aria-labelledby="aiAnalysisTitle">
+            <div class="ai-analysis-head">
+              <div>
+                <strong id="aiAnalysisTitle">棋局分析（Gomocalc）</strong>
+                <p id="aiAnalysisHint">使用 Gomoku Calculator（gomocalc.github.io）分析目前棋局：勝率、最佳著手與主要變化。</p>
+              </div>
+              <div class="analysis-actions">
+                <button id="analyzePositionBtn" class="primary" type="button">分析目前局面</button>
+                <button id="analyzeFullGameBtn" type="button">整局棋譜分析</button>
+                <button id="copyPosBtn" type="button">複製棋譜</button>
+                <button id="clearAnalysisBtn" type="button">清除分析</button>
+              </div>
+            </div>
+            <div class="analysis-summary" id="aiAnalysisSummary" aria-live="polite">尚未分析。按「分析目前局面」開始。</div>
+            <p class="analysis-tree-hint" id="analysisTreeHint">棋譜以 Gomocalc 格式顯示，可直接貼到 gomocalc.com 分析。</p>
+            <p class="analysis-pos"><span id="posStrLabel">目前棋譜</span>：<code id="posStrBox"></code></p>
+            <div class="analysis-chart-wrap" id="analysisChartWrap" hidden>
+              <div class="analysis-chart-label" id="analysisChartLabel">整局黑方形勢估算走勢（本機快速評估）</div>
+              <canvas id="analysisChart" width="900" height="180"></canvas>
+            </div>
+            <p class="analysis-disclaimer" id="aiAnalysisDisclaimer">Gomocalc 為外部線上分析工具（原 gomocalc.github.io，現已遷移至 gomocalc.com），在新分頁開啟後於該網站內運算。本頁內建的走勢圖僅為本機快速形勢估算，供落子參考。</p>
+          </section>'''
+
+          NEW_PANEL = '''<section class="ai-analysis" id="aiAnalysisPanel" aria-labelledby="aiAnalysisTitle">
+            <div class="ai-analysis-head">
+              <div>
+                <strong id="aiAnalysisTitle">棋局分析（Rapfi 引擎）</strong>
+                <p id="aiAnalysisHint">由內建 Rapfi 引擎（Gomoku Calculator 採用的同一引擎）在本機分析目前棋局：勝率、最佳著手與主要變化。</p>
+              </div>
+              <div class="analysis-actions">
+                <button id="analyzePositionBtn" class="primary" type="button">分析目前局面</button>
+                <button id="analyzeFullGameBtn" type="button">整局棋譜分析</button>
+                <button id="copyPosBtn" type="button">複製棋譜</button>
+                <button id="stopAnalysisBtn" type="button" hidden>停止分析</button>
+                <button id="clearAnalysisBtn" type="button">清除分析</button>
+              </div>
+            </div>
+            <div class="analysis-summary" id="aiAnalysisSummary" aria-live="polite">尚未分析。按「分析目前局面」開始。</div>
+            <div class="analysis-metrics" id="analysisMetrics" hidden>
+              <div class="analysis-wr"><div class="analysis-wr-bar" id="analysisWrBar"></div><span class="analysis-wr-text" id="analysisWrText"></span></div>
+              <div class="analysis-stats" id="analysisStats"></div>
+            </div>
+            <ol class="analysis-lines" id="analysisLines" hidden></ol>
+            <p class="analysis-tree-hint" id="analysisTreeHint">分析由本頁內嵌引擎即時運算，無需離開本站；棋譜位置字串可用「複製棋譜」分享。</p>
+            <p class="analysis-pos"><span id="posStrLabel">目前棋譜</span>：<code id="posStrBox"></code></p>
+            <div class="analysis-chart-wrap" id="analysisChartWrap" hidden>
+              <div class="analysis-chart-label" id="analysisChartLabel">整局黑方勝率走勢（Rapfi 引擎分析）</div>
+              <canvas id="analysisChart" width="900" height="180"></canvas>
+            </div>
+            <p class="analysis-disclaimer" id="aiAnalysisDisclaimer">分析由本頁內嵌的 Rapfi 引擎在本機運算，不會連線到外部網站，結果僅供落子參考。「整局棋譜分析」會逐局面搜尋並畫出黑方勝率曲線。</p>
+          </section>'''
+          SHARED.append((OLD_PANEL, NEW_PANEL))
+
+          # (3) CSS additions before .analysis-tree-hint rule
+          SHARED.append((
+          '''  .analysis-tree-hint { margin:3px 0 6px; color:var(--muted); font-size:.78rem; line-height:1.4; }''',
+          '''  .analysis-metrics { margin:6px 0 4px; }
+            .analysis-wr { position:relative; height:16px; background:#e9e2d4; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+            .analysis-wr-bar { position:absolute; top:0; bottom:0; left:0; width:50%; background:#1c1c1c; transition:width .25s ease; }
+            .analysis-wr-text { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:.72rem; font-weight:600; color:#111; font-variant-numeric:tabular-nums; }
+            .analysis-stats { margin-top:4px; color:var(--muted); font-size:.78rem; font-variant-numeric:tabular-nums; }
+            .analysis-lines { margin:6px 0 0; padding-left:1.3em; font-size:.86rem; }
+            .analysis-lines li { margin:2px 0; line-height:1.5; }
+            .analysis-tree-hint { margin:3px 0 6px; color:var(--muted); font-size:.78rem; line-height:1.4; }'''))
+
+          # (4) JS header comment
+          SHARED.append((
+          ''' * 棋局分析：Gomoku Calculator（gomocalc.github.io，現址 gomocalc.com）。 */''',
+          ''' * 棋局分析：內建 Rapfi 引擎（engine-rapfi.html 隱藏 iframe；Gomoku Calculator 同款）。 */'''))
+
+          # (5) GOMOCALC_BASE removal
+          SHARED.append((
+          '''  // Gomoku Calculator（原 gomocalc.github.io）已整站遷移至 gomocalc.com；
+            // 舊域名的跳轉不會保留路徑，因此分析連結直接指向 gomocalc.com 並把棋譜放在路徑中。
+            const GOMOCALC_BASE = 'https://gomocalc.com/';''',
+          '''  // 棋局分析完全在本頁內以 Rapfi 引擎運算（engine-rapfi.html 隱藏 iframe），不會跳轉外部網站。'''))
+
+          # (6) zh i18n analysis strings
+          SHARED.append((
+          '''      aiAnalysisTitle:"棋局分析（Gomocalc）",
+                aiAnalysisHint:"使用 Gomoku Calculator（gomocalc.github.io）分析目前棋局：勝率、最佳著手與主要變化。",
+                analyzePosition:"分析目前局面",analyzeFullGame:"整局棋譜分析",copyPos:"複製棋譜",clearAnalysis:"清除分析",
+                analysisIdle:"尚未分析。按「分析目前局面」把目前棋局送到 Gomocalc 開啟線上分析。",
+                analysisOpened:"已在 Gomocalc 開啟分析：", analysisCopied:"棋譜已複製，可到 Gomocalc 貼上分析。",
+                analysisEmptyBoard:"目前是空棋盤，先落子再分析。",
+                analysisTreeHint:"棋譜以 Gomocalc 格式顯示，可直接貼到 gomocalc.com 分析。",
+                posStrLabel:"目前棋譜", posStrEmpty:"（空棋盤）",
+                analysisGameTitle:"整局黑方形勢估算走勢（本機快速評估）",
+                analysisDisclaimer:"Gomocalc 為外部線上分析工具（原 gomocalc.github.io，現已遷移至 gomocalc.com），在新分頁開啟後於該網站內運算。本頁內建的走勢圖僅為本機快速形勢估算，供落子參考。",
+                gomocalcReview:"在 Gomocalc 中復盤",''',
+          '''      aiAnalysisTitle:"棋局分析（Rapfi 引擎）",
+                aiAnalysisHint:"由內建 Rapfi 引擎（Gomoku Calculator 採用的同一引擎）在本機分析目前棋局：勝率、最佳著手與主要變化。",
+                analyzePosition:"分析目前局面",analyzeFullGame:"整局棋譜分析",copyPos:"複製棋譜",clearAnalysis:"清除分析",analyzeStop:"停止分析",
+                analysisIdle:"尚未分析。按「分析目前局面」，由內建引擎即時分析目前棋局。",
+                analysisRunning:"引擎分析中…", analysisRunningFull:"整局引擎分析中（第 {i}/{n} 個局面）…",
+                analysisDone:"分析完成。", analysisCopied:"棋譜字串已複製。",
+                analysisError:"引擎分析失敗：{msg}", analysisStopped:"已停止分析。",
+                analysisEmptyBoard:"目前是空棋盤，先落子再分析。",
+                analysisWr:"黑 {b}% · 白 {w}%", analysisWrLine:"勝率 {wr}",
+                analysisSideB:"輪到黑方", analysisSideW:"輪到白方",
+                analysisStats:"深度 {d}/{sd} · 節點 {n} · 速度 {speed} n/s · 用時 {t} ms",
+                analysisBest:"最佳著手：{mv}", analysisEval:"評分 {ev}", analysisPV:"主變化：{pv}",
+                analysisTreeHint:"分析由本頁內嵌引擎即時運算，無需離開本站；棋譜位置字串可用「複製棋譜」分享。",
+                posStrLabel:"目前棋譜", posStrEmpty:"（空棋盤）",
+                analysisGameTitle:"整局黑方勝率走勢（Rapfi 引擎分析）",
+                chartLocalTitle:"整局黑方形勢估算走勢（本機快速評估）",
+                analysisDisclaimer:"分析由本頁內嵌的 Rapfi 引擎在本機運算，不會連線到外部網站，結果僅供落子參考。「整局棋譜分析」會逐局面搜尋並畫出黑方勝率曲線。",
+                endCopyPos:"複製棋譜字串",'''))
+
+          # (7) zh endMoveList / endChartNote
+          SHARED.append((
+          '''      endMoves:"總手數：", endDuration:"用時：", endMoveList:"棋譜（Gomocalc 格式）：",''',
+          '''      endMoves:"總手數：", endDuration:"用時：", endMoveList:"棋譜（位置字串）：",'''))
+          SHARED.append((
+          '''      endChartNote:"下方走勢圖為本機快速形勢估算；點「在 Gomocalc 中復盤」可在 Gomoku Calculator 進行完整分析。",''',
+          '''      endChartNote:"下方走勢圖為本機快速形勢估算；回到遊戲畫面後可用「整局棋譜分析」取得引擎勝率曲線。",'''))
+
+          # (8) zh guideSteps step 4
+          SHARED.append((
+          '''{title:"使用對局按鈕",text:"「悔棋」返回上一個局面（人機模式會同時撤銷電腦的回應）；「認輸」結束對局。落子數手後，可用 AI 分析把棋局送到 Gomocalc 查看勝率與最佳著手。"}''',
+          '''{title:"使用對局按鈕",text:"「悔棋」返回上一個局面（人機模式會同時撤銷電腦的回應）；「認輸」結束對局。落子數手後，可按「分析目前局面」用內建引擎查看勝率與最佳著手。"}'''))
+
+          # (9) zh details last item
+          SHARED.append((
+          '''首次使用會載入引擎檔案。棋局分析按鈕會把棋譜送到 Gomocalc（gomocalc.github.io，現址 gomocalc.com）在新分頁分析。"''',
+          '''首次使用會載入引擎檔案。棋局分析按鈕以內建引擎在本機運算，不會開啟外部網站。"'''))
+
+          # (10) en i18n analysis strings
+          SHARED.append((
+          '''      aiAnalysisTitle:"Position analysis (Gomocalc)",
+                aiAnalysisHint:"Analyse the current game with Gomoku Calculator (gomocalc.github.io): win rate, best moves and main lines.",
+                analyzePosition:"Analyse current position",analyzeFullGame:"Analyse whole game",copyPos:"Copy moves",clearAnalysis:"Clear analysis",
+                analysisIdle:"Not analysed yet. Press \\"Analyse current position\\" to open Gomocalc.",
+                analysisOpened:"Opened in Gomocalc: ", analysisCopied:"Move list copied — paste it into Gomocalc.",
+                analysisEmptyBoard:"The board is empty. Play a move first.",
+                analysisTreeHint:"The move list is shown in Gomocalc format and can be pasted directly into gomocalc.com.",
+                posStrLabel:"Current moves", posStrEmpty:"(empty board)",
+                analysisGameTitle:"Black evaluation trend over the game (local quick estimate)",
+                analysisDisclaimer:"Gomocalc is an external online tool (originally gomocalc.github.io, now gomocalc.com) and runs in the new tab. The built-in chart is only a local quick estimate for reference.",
+                gomocalcReview:"Review in Gomocalc",''',
+          '''      aiAnalysisTitle:"Position analysis (Rapfi engine)",
+                aiAnalysisHint:"Analyse the current position locally with the built-in Rapfi engine (the same engine Gomoku Calculator uses): win rate, best moves and main lines.",
+                analyzePosition:"Analyse current position",analyzeFullGame:"Analyse whole game",copyPos:"Copy moves",clearAnalysis:"Clear analysis",analyzeStop:"Stop analysis",
+                analysisIdle:"Not analysed yet. Press \\"Analyse current position\\" to let the engine analyse the game.",
+                analysisRunning:"Engine analysing…", analysisRunningFull:"Analysing whole game (position {i}/{n})…",
+                analysisDone:"Analysis complete.", analysisCopied:"Move string copied.",
+                analysisError:"Engine analysis failed: {msg}", analysisStopped:"Analysis stopped.",
+                analysisEmptyBoard:"The board is empty. Play a move first.",
+                analysisWr:"Black {b}% · White {w}%", analysisWrLine:"Win rate {wr}",
+                analysisSideB:"Black to play", analysisSideW:"White to play",
+                analysisStats:"Depth {d}/{sd} · Nodes {n} · {speed} n/s · {t} ms",
+                analysisBest:"Best move: {mv}", analysisEval:"Eval {ev}", analysisPV:"Main line: {pv}",
+                analysisTreeHint:"Analysis runs live inside this page — no external site involved. Use \\"Copy moves\\" to share the position string.",
+                posStrLabel:"Current moves", posStrEmpty:"(empty board)",
+                analysisGameTitle:"Black win-rate trend over the game (Rapfi engine analysis)",
+                chartLocalTitle:"Black evaluation trend over the game (local quick estimate)",
+                analysisDisclaimer:"Analysis runs locally through the embedded Rapfi engine — no external website is involved. Results are for reference. \\"Analyse whole game\\" searches every position and draws the black win-rate curve.",
+                endCopyPos:"Copy move string",'''))
+
+          # (11) en endMoveList / endChartNote
+          SHARED.append((
+          '''endMoves:"Moves: ", endDuration:"Duration: ", endMoveList:"Move list (Gomocalc format): ",''',
+          '''endMoves:"Moves: ", endDuration:"Duration: ", endMoveList:"Move list (position string): ",'''))
+          SHARED.append((
+          '''      endChartNote:"The chart below is a local quick estimate. Press \\"Review in Gomocalc\\" for a full analysis in Gomoku Calculator.",''',
+          '''      endChartNote:"The chart below is a local quick estimate. Back in the game view, use \\"Analyse whole game\\" for a full engine win-rate analysis.",'''))
+
+          # (12) en guideSteps step 4
+          SHARED.append((
+          '''{title:"Use the game controls",text:"Undo returns to the previous position (in computer mode it also takes back the computer's reply), and Resign ends the game. After a few moves, use the AI analysis buttons to send the game to Gomocalc for win-rate and best-move analysis."}''',
+          '''{title:"Use the game controls",text:"Undo returns to the previous position (in computer mode it also takes back the computer's reply), and Resign ends the game. After a few moves, press \\"Analyse current position\\" to see win rate and best moves from the built-in engine."}'''))
+
+          # (13) en details last item
+          SHARED.append((
+          '''engine files load on first use. The analysis buttons send the move list to Gomocalc (gomocalc.github.io, now gomocalc.com) for analysis in a new tab."''',
+          '''engine files load on first use. The analysis buttons run the built-in engine locally; no external website is opened."'''))
+
+          # (14) labels map
+          SHARED.append((
+          '''      autoRestartLabel:'autoRestart',analyzePositionBtn:'analyzePosition',analyzeFullGameBtn:'analyzeFullGame',''',
+          '''      autoRestartLabel:'autoRestart',analyzePositionBtn:'analyzePosition',analyzeFullGameBtn:'analyzeFullGame',stopAnalysisBtn:'analyzeStop','''))
+          SHARED.append((
+          '''      endHomeBtn:'endHome',endGomocalcBtn:'gomocalcReview',endNewGameBtn:'endNewGame',''',
+          '''      endHomeBtn:'endHome',endGomocalcBtn:'endCopyPos',endNewGameBtn:'endNewGame','''))
+
+          # (15) end screen static chart label + canvas aria
+          SHARED.append((
+          '''      <div class="analysis-chart-label" id="endScoreChartLabel">整局黑方形勢估算走勢</div>''',
+          '''      <div class="analysis-chart-label" id="endScoreChartLabel">整局黑方形勢估算走勢（本機快速估算）</div>'''))
+          SHARED.append((
+          '''      <canvas id="endScoreChart" role="img" aria-label="整局黑方形勢估算走勢"></canvas>''',
+          '''      <canvas id="endScoreChart" role="img" aria-label="整局黑方形勢估算走勢（本機快速估算）"></canvas>'''))
+
+          # (16) showGameEnd: posStr fn rename + end button label key
+          SHARED.append((
+          '''    code.textContent = gomocalcPosStr(moveLog) || say('posStrEmpty');''',
+          '''    code.textContent = posStrOf(moveLog) || say('posStrEmpty');'''))
+          SHARED.append((
+          '''    $('endGomocalcBtn').textContent = say('gomocalcReview');''',
+          '''    $('endGomocalcBtn').textContent = say('endCopyPos');'''))
+
+          # (17) state declarations
+          SHARED.append((
+          '''  let analysisState = { kind: 'idle', url: '' };''',
+          '''  let analysisState = { kind: 'idle' };
+            let engineAnalysis = null;   // 進行中的引擎分析請求 {id, resolve, reject, onInfo, timer, lastInfo}
+            let fullGameRun = null;      // 整局分析執行狀態 {running, cancelled, silent, idx}
+            let analysisBest = null;     // 引擎建議著手 {x, y}（畫在棋盤上）'''))
+
+          # (18) big JS analysis section replacement (gomocalc fns -> engine fns)
+          OLD_JS = '''/* ================= Gomocalc 棋局分析 =================
+           * Gomoku Calculator（gomocalc.github.io → gomocalc.com）支援把棋譜放在 URL 路徑中：
+           *   https://gomocalc.com/<posStr>
+           * posStr 格式（對應 gomocalc 前端 posStr）：每手 = 列字母(a+x) + 行號(size - y)，
+           * 不帶分隔符，例如 h8i9j10；傳入後 gomocalc 於 mounted 時 setPosStr 解析。 */
+          function gomocalcPosStr(moves) {
+            return moves.map(m => {
+              const x = m.p % N, y = (m.p / N) | 0;
+              return String.fromCharCode(97 + x) + (N - y);
+            }).join('');
+          }
+
+          function gomocalcUrl(moves) {
+            const s = gomocalcPosStr(moves);
+            // gomocalc 的 vue-router 為 hash 模式（實測驗證）：分享連結為 https://gomocalc.com/#/<posStr>
+            return s ? GOMOCALC_BASE + '#/' + s : GOMOCALC_BASE;
+          }
+
+          function updatePosBox() {
+            const s = gomocalcPosStr(moveLog);
+            $('posStrBox').textContent = s || say('posStrEmpty');
+          }
+
+          function openGomocalc(moves, label) {
+            if (!moves.length) {
+              analysisState = { kind: 'empty', url: '' };
+              $('aiAnalysisSummary').textContent = say('analysisEmptyBoard');
+              return;
+            }
+            const url = gomocalcUrl(moves);
+            window.open(url, '_blank', 'noopener');
+            $('aiAnalysisSummary').textContent = say('analysisOpened') + url;
+            analysisState = { kind: 'opened', url: url };
+            if (label) renderLocalChart(moves, label);
+          }
+
+          function analyzePosition() { openGomocalc(moveLog, false); }
+
+          function analyzeFullGame() { openGomocalc(moveLog, true); }
+
+          function copyPosStr() {
+            const s = gomocalcPosStr(moveLog);
+            if (!s) { analysisState = { kind: 'empty', url: '' }; $('aiAnalysisSummary').textContent = say('analysisEmptyBoard'); return; }
+            const done = () => { analysisState = { kind: 'copied', url: '' }; $('aiAnalysisSummary').textContent = say('analysisCopied'); };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(s).then(done).catch(() => fallbackCopy(s, done));
+            } else fallbackCopy(s, done);
+          }
+
+          function fallbackCopy(text, done) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); done(); } catch (e) { /* ignore */ }
+            ta.remove();
+          }
+
+          function clearAnalysis() {
+            analysisState = { kind: 'idle', url: '' };
+            $('aiAnalysisSummary').textContent = say('analysisIdle');
+            $('analysisChartWrap').hidden = true;
+            if (analysisChartObj) { analysisChartObj.destroy(); analysisChartObj = null; }
+          }'''
+
+          NEW_JS = '''/* ================= 棋局分析（內建 Rapfi 引擎） =================
+           * 分析完全在本頁進行：把局面送進 engine-rapfi.html 的 Rapfi WASM 引擎
+           * （Gomoku Calculator 採用的同一引擎），以 Gomocup 協議搜尋，串流回
+           * INFO DEPTH/EVAL/WINRATE/BESTLINE。引擎座標為 0 基、y 從上往下，與棋盤一致。
+           * posStr：每手 = 列字母(a+x) + 行號(size - y)，例如 h8i9j10。 */
+          function posStrOf(moves) {
+            return moves.map(m => {
+              const x = m.p % N, y = (m.p / N) | 0;
+              return String.fromCharCode(97 + x) + (N - y);
+            }).join('');
+          }
+
+          function coordName(x, y) {
+            return String.fromCharCode(97 + x) + (N - y);
+          }
+
+          function updatePosBox() {
+            const s = posStrOf(moveLog);
+            $('posStrBox').textContent = s || say('posStrEmpty');
+          }
+
+          /* 引擎分析請求：moves 送至 engine-rapfi.html，onInfo 於搜尋期間串流即時資訊。 */
+          function requestRapfiAnalysis(moves, budgetMs, onInfo) {
+            return ensureRapfi().then(() => new Promise((resolve, reject) => {
+              const id = ++rapfiRequestId;
+              engineAnalysis = {
+                id, resolve, reject, onInfo, lastInfo: null,
+                timer: setTimeout(() => {
+                  engineAnalysis = null;
+                  reject(new Error('Rapfi analysis timed out.'));
+                }, 240000)
+              };
+              rapfiFrame.contentWindow.postMessage({
+                type: 'analyze', id: id, size: N,
+                moves: moves.map(m => ({ c: m.c, p: m.p })),
+                budgetMs: budgetMs
+              }, location.origin);
+            }));
+          }
+
+          /* 中止引擎工作（使用者按停止，或落子／重開新局時的靜默中止）。 */
+          function abortEngineAnalysis(silent) {
+            if (engineAnalysis) {
+              clearTimeout(engineAnalysis.timer);
+              const rej = engineAnalysis.reject;
+              engineAnalysis = null;
+              if (rej) {
+                const err = new Error('aborted');
+                err.aborted = true;
+                err.silent = !!silent;
+                rej(err);
+              }
+            }
+            if (fullGameRun) { fullGameRun.cancelled = true; fullGameRun.silent = !!silent; }
+            analysisBest = null;
+            if (rapfiFrame) { try { rapfiFrame.contentWindow.postMessage({ type: 'stop' }, location.origin); } catch (e) {} }
+          }
+
+          function setAnalysisBusy(busy) {
+            $('analyzePositionBtn').disabled = busy;
+            $('analyzeFullGameBtn').disabled = busy;
+            $('stopAnalysisBtn').hidden = !busy;
+          }
+
+          function renderAnalysisMetrics(info, moves) {
+            const wrap = $('analysisMetrics');
+            if (!info || info.winrate == null) { wrap.hidden = true; return; }
+            wrap.hidden = false;
+            const stm = (moves ? moves.length : moveLog.length) % 2 === 0 ? B : W;
+            const wrB = stm === B ? info.winrate : 1 - info.winrate;
+            const pctB = Math.round(wrB * 100);
+            $('analysisWrBar').style.width = (wrB * 100).toFixed(1) + '%';
+            $('analysisWrText').textContent = fmtText('analysisWr', { b: pctB, w: 100 - pctB }) +
+              ' · ' + (stm === B ? say('analysisSideB') : say('analysisSideW'));
+            $('analysisStats').textContent = fmtText('analysisStats', {
+              d: info.depth || 0, sd: info.seldepth || 0,
+              n: info.totalnodes || info.nodes || 0,
+              speed: (info.speed || 0).toLocaleString(),
+              t: info.totaltime || 0
+            });
+          }
+
+          function renderAnalysisLine(info) {
+            const ol = $('analysisLines');
+            if (!info || !info.bestline || !info.bestline.length) { ol.hidden = true; return; }
+            ol.hidden = false;
+            const first = info.bestline[0];
+            const parts = [fmtText('analysisBest', { mv: coordName(first[0], first[1]) })];
+            if (info.eval) parts.push(fmtText('analysisEval', { ev: info.eval }));
+            if (info.winrate != null) parts.push(fmtText('analysisWrLine', { wr: Math.round(info.winrate * 100) + '%' }));
+            const pv = info.bestline.slice(0, 12).map(c => coordName(c[0], c[1])).join(' ');
+            parts.push(fmtText('analysisPV', { pv: pv }));
+            const li = ol.children[0] || ol.appendChild(document.createElement('li'));
+            li.textContent = parts.join(' ');
+          }
+
+          function analyzePosition() {
+            if (engineAnalysis || (fullGameRun && fullGameRun.running)) return;
+            if (!moveLog.length) {
+              analysisState = { kind: 'empty' };
+              $('analysisMetrics').hidden = true;
+              $('analysisLines').hidden = true;
+              renderAIAnalysis();
+              return;
+            }
+            analysisState = { kind: 'running' };
+            renderAIAnalysis();
+            setAnalysisBusy(true);
+            const moves = moveLog.slice();
+            requestRapfiAnalysis(moves, 4000, info => {
+              renderAnalysisMetrics(info, moves);
+              renderAnalysisLine(info);
+              if (info.bestline && info.bestline.length) {
+                analysisBest = { x: info.bestline[0][0], y: info.bestline[0][1] };
+                draw();
+              }
+            }).then(res => {
+              analysisState = { kind: 'done' };
+              renderAIAnalysis();
+              if (res.info) {
+                renderAnalysisMetrics(res.info, moves);
+                renderAnalysisLine(res.info);
+              }
+              if (res.move) { analysisBest = { x: res.move.x, y: res.move.y }; draw(); }
+              setAnalysisBusy(false);
+            }).catch(err => {
+              if (err && err.aborted) {
+                if (!err.silent) { analysisState = { kind: 'stopped' }; renderAIAnalysis(); }
+              } else {
+                analysisState = { kind: 'error', msg: String(err && err.message || err) };
+                renderAIAnalysis();
+              }
+              setAnalysisBusy(false);
+            });
+          }
+
+          /* 整局分析：對每個局面以小預算搜尋，畫出黑方勝率曲線（Rapfi 引擎）。 */
+          function analyzeFullGame() {
+            if (engineAnalysis || (fullGameRun && fullGameRun.running)) return;
+            if (!moveLog.length) {
+              analysisState = { kind: 'empty' };
+              renderAIAnalysis();
+              return;
+            }
+            const run = { running: true, cancelled: false, silent: false, idx: 0 };
+            fullGameRun = run;
+            const total = moveLog.length + 1;
+            const series = [];
+            analysisState = { kind: 'runningFull', i: 1, n: total };
+            renderAIAnalysis();
+            setAnalysisBusy(true);
+            const step = () => {
+              if (!run.running) return;
+              if (run.cancelled) { finishFullGame(run, series, true); return; }
+              if (run.idx >= total) { finishFullGame(run, series, false); return; }
+              const i = run.idx;
+              analysisState = { kind: 'runningFull', i: i + 1, n: total };
+              renderAIAnalysis();
+              const prefix = moveLog.slice(0, i);
+              const stm = i % 2 === 0 ? B : W;
+              requestRapfiAnalysis(prefix, 350, () => {}).then(res => {
+                if (!run.running) return;
+                const wr = res.info && res.info.winrate != null
+                  ? (stm === B ? res.info.winrate : 1 - res.info.winrate)
+                  : null;
+                series.push(wr);
+                run.idx++;
+                if (window.Chart && series.length % 4 === 0) renderEngineChart(series);
+                setTimeout(step, 0);
+              }).catch(err => {
+                if (!run.running) return;
+                if (err && err.aborted) { finishFullGame(run, series, true); return; }
+                series.push(null);
+                run.idx++;
+                setTimeout(step, 0);
+              });
+            };
+            setTimeout(step, 0);
+          }
+
+          function finishFullGame(run, series, stopped) {
+            run.running = false;
+            if (fullGameRun === run) fullGameRun = null;
+            setAnalysisBusy(false);
+            if (!stopped) analysisState = { kind: 'done' };
+            else if (!run.silent) analysisState = { kind: 'stopped' };
+            renderAIAnalysis();
+            if (series.some(v => v != null)) renderEngineChart(series);
+          }
+
+          function renderEngineChart(series) {
+            if (!window.Chart) return;
+            $('analysisChartWrap').hidden = false;
+            $('analysisChartLabel').textContent = say('analysisGameTitle');
+            if (analysisChartObj) { analysisChartObj.destroy(); analysisChartObj = null; }
+            const data = series.map(v => v == null ? null : +(v * 100).toFixed(1));
+            analysisChartObj = new Chart($('analysisChart').getContext('2d'), chartConfig(series.map((_, i) => i), data));
+          }
+
+          function copyPosStr() {
+            const s = posStrOf(moveLog);
+            if (!s) { analysisState = { kind: 'empty' }; $('aiAnalysisSummary').textContent = say('analysisEmptyBoard'); return; }
+            const done = () => { analysisState = { kind: 'copied' }; renderAIAnalysis(); };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(s).then(done).catch(() => fallbackCopy(s, done));
+            } else fallbackCopy(s, done);
+          }
+
+          /* 結果畫面的「複製棋譜字串」按鈕。 */
+          function copyEndPosStr() {
+            const s = posStrOf(moveLog);
+            if (!s) return;
+            const btn = $('endGomocalcBtn');
+            const prev = say('endCopyPos');
+            const done = () => { btn.textContent = say('analysisCopied'); setTimeout(() => { btn.textContent = prev; }, 1500); };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(s).then(done).catch(() => fallbackCopy(s, done));
+            } else fallbackCopy(s, done);
+          }
+
+          function fallbackCopy(text, done) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); done(); } catch (e) { /* ignore */ }
+            ta.remove();
+          }
+
+          function clearAnalysis() {
+            abortEngineAnalysis(true);
+            analysisState = { kind: 'idle' };
+            $('aiAnalysisSummary').textContent = say('analysisIdle');
+            $('analysisMetrics').hidden = true;
+            $('analysisLines').hidden = true;
+            $('analysisChartWrap').hidden = true;
+            analysisBest = null;
+            draw();
+            if (analysisChartObj) { analysisChartObj.destroy(); analysisChartObj = null; }
+          }'''
+          SHARED.append((OLD_JS, NEW_JS))
+
+          # (19) message listener: analysis message types
+          SHARED.append((
+          '''  if (data.type === 'move' || data.type === 'moveError') {
+              const item = rapfiPending.get(data.id);
+              if (!item) return;
+              clearTimeout(item.timer);
+              rapfiPending.delete(data.id);
+              if (data.type === 'moveError') item.reject(new Error(data.message || 'Rapfi move failed.'));
+              else item.resolve(data.move || null);
+            }
+          });''',
+          '''  if (data.type === 'move' || data.type === 'moveError') {
+              const item = rapfiPending.get(data.id);
+              if (!item) return;
+              clearTimeout(item.timer);
+              rapfiPending.delete(data.id);
+              if (data.type === 'moveError') item.reject(new Error(data.message || 'Rapfi move failed.'));
+              else item.resolve(data.move || null);
+              return;
+            }
+            if (data.type === 'analysisInfo') {
+              const item = engineAnalysis;
+              if (item && item.id === data.id && item.onInfo) item.onInfo(data.info || {});
+              return;
+            }
+            if (data.type === 'analysisResult' || data.type === 'analysisError') {
+              const item = engineAnalysis;
+              if (!item || item.id !== data.id) return;
+              clearTimeout(item.timer);
+              engineAnalysis = null;
+              if (data.type === 'analysisError') item.reject(new Error(data.message || 'Rapfi analysis failed.'));
+              else item.resolve({ move: data.move || null, info: data.info || null });
+            }
+          });'''))
+
+          # (20) renderAIAnalysis states
+          SHARED.append((
+          '''  function renderAIAnalysis() {
+              const el = $('aiAnalysisSummary');
+              if (!el) return;
+              if (analysisState.kind === 'opened') el.textContent = say('analysisOpened') + analysisState.url;
+              else if (analysisState.kind === 'copied') el.textContent = say('analysisCopied');
+              else if (analysisState.kind === 'empty') el.textContent = say('analysisEmptyBoard');
+              else el.textContent = say('analysisIdle');
+            }''',
+          '''  function renderAIAnalysis() {
+              const el = $('aiAnalysisSummary');
+              if (!el) return;
+              if (analysisState.kind === 'running') el.textContent = say('analysisRunning');
+              else if (analysisState.kind === 'runningFull') el.textContent = fmtText('analysisRunningFull', { i: analysisState.i, n: analysisState.n });
+              else if (analysisState.kind === 'done') el.textContent = say('analysisDone');
+              else if (analysisState.kind === 'copied') el.textContent = say('analysisCopied');
+              else if (analysisState.kind === 'stopped') el.textContent = say('analysisStopped');
+              else if (analysisState.kind === 'error') el.textContent = fmtText('analysisError', { msg: analysisState.msg || '' });
+              else if (analysisState.kind === 'empty') el.textContent = say('analysisEmptyBoard');
+              else el.textContent = say('analysisIdle');
+            }'''))
+
+          # (21) wiring: end button + stop button
+          SHARED.append((
+          '''  $('endGomocalcBtn').onclick = () => { window.open(gomocalcUrl(moveLog), '_blank', 'noopener'); };''',
+          '''  $('endGomocalcBtn').onclick = copyEndPosStr;
+            $('stopAnalysisBtn').onclick = () => { abortEngineAnalysis(false); };'''))
+
+          # (22) play(): abort analysis when a stone is placed
+          SHARED.append((
+          '''  function play(x, y) {
+              if (manualTimerPaused || phase !== 'play') return;
+              if (board[idx(x, y)] !== EMPTY) return flash(say('occupied'));''',
+          '''  function play(x, y) {
+              if (manualTimerPaused || phase !== 'play') return;
+              if (engineAnalysis || (fullGameRun && fullGameRun.running)) abortEngineAnalysis(true);
+              if (board[idx(x, y)] !== EMPTY) return flash(say('occupied'));'''))
+
+          # (23) draw(): best-move marker ring
+          SHARED.append((
+          '''    if (lastMove && phase === 'play' && !winLine) {
+                const [lx, ly] = lastMove;
+                ctx.beginPath();
+                ctx.arc(pad + lx * cell, pad + ly * cell, cell * 0.17, 0, 7);
+                ctx.strokeStyle = board[idx(lx, ly)] === B ? '#fff' : '#111';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+              }''',
+          '''    if (lastMove && phase === 'play' && !winLine) {
+                const [lx, ly] = lastMove;
+                ctx.beginPath();
+                ctx.arc(pad + lx * cell, pad + ly * cell, cell * 0.17, 0, 7);
+                ctx.strokeStyle = board[idx(lx, ly)] === B ? '#fff' : '#111';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+              }
+              if (analysisBest && phase === 'play' && board[idx(analysisBest.x, analysisBest.y)] === EMPTY) {
+                ctx.beginPath();
+                ctx.arc(pad + analysisBest.x * cell, pad + analysisBest.y * cell, cell * 0.36, 0, 7);
+                ctx.strokeStyle = '#e39b3c';
+                ctx.lineWidth = Math.max(2, cell * 0.09);
+                ctx.stroke();
+              }'''))
+
+          # (24) renderLocalChart label -> local estimate title
+          SHARED.append((
+          '''  label.textContent = say('analysisGameTitle');''',
+          '''  label.textContent = say('chartLocalTitle');'''))
+
+          print('shared replacements prepared:', len(SHARED))
+
+          idx2 = apply(INDEX, SHARED, 'index.html')
+          beta2 = apply(BETA, SHARED, 'beta.html')
+          n1 = save('index.html', idx2)
+          n2 = save('beta.html', beta2)
+          print(f'index.html {len(INDEX.encode("utf-8"))} -> {n1} bytes')
+          print(f'beta.html  {len(BETA.encode("utf-8"))} -> {n2} bytes')
+
+          # ---------------- engine-rapfi.html: full rewrite ----------------
+
+          ENGINE_HTML = '''<!doctype html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>Rapfi browser engine</title>
+          <style>
+            html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
+            .progress{position:fixed;left:-10000px;top:0}
+          </style>
+          </head>
+          <body>
+          <div class="progress"></div>
+          <script>
+          (function () {
+            'use strict';
+
+            /* Rapfi WASM engine bridge — mirrors weiqi_online's leela-engine.html pattern.
+             * The engine lives in models/rapfi/ (installed by the install-models workflow
+             * from brianhliou/rapfi-wasm v0.1.0: single-threaded SIMD128 WASM, rapfi.data
+             * holds the networks). Protocol: Gomocup (piskvork), driven through the glue's
+             * command queue and gomocupLoopOnce pump. Coordinates are 0-based, x from the
+             * left, y from the top — the same space the game page uses, so moves are passed
+             * through unchanged. The glue is patched by the install-models workflow so that
+             * sendCommand only QUEUES a command and pumpOnce() processes exactly one queued
+             * command; batching a whole request before pumping avoids the engine's
+             * sticky-EOF shutdown (the engine serves one search per pumped batch otherwise).
+             * Board commands are sent as one line: "BOARD x,y,c x,y,c ... DONE" (3-field
+             * stones are required by this build; BEGIN is used for an empty board).
+             * Messages from the parent page:
+             *   {type:'move', id, size, color, moves:[{c,p}...]}        p = y*size+x, y=0 top row
+             *   {type:'analyze', id, size, moves:[{c,p}...], budgetMs}  streaming analysis request
+             *   {type:'stop'}                                           kill + respawn worker
+             * Messages to the parent page:
+             *   {type:'status', message} | {type:'ready'} | {type:'error', message}
+             *   {type:'move', id, move:{x,y}|null} | {type:'moveError', id, message}
+             *   {type:'analysisInfo', id, info}    info = {pvIdx,numpv,depth,seldepth,nodes,
+             *     totalnodes,totaltime,speed,eval,winrate,bestline:[[x,y]...]}
+             *   {type:'analysisResult', id, move:{x,y}|null, info}
+             *   {type:'analysisError', id, message}
+             */
+
+            var ENGINE_TIMEOUT_TURN = 3000;   // Lv 6 thinking budget per move (ms)
+            var ANALYSIS_TIMEOUT_TURN = 4000; // default per-position analysis budget (ms)
+
+            function notify(type, data) {
+              try { parent.postMessage(Object.assign({ type: type }, data || {}), location.origin); }
+              catch (e) {}
+            }
+
+            function fail(message) {
+              console.error('[Rapfi]', message);
+              notify('error', { message: String(message || 'Rapfi failed to load.') });
+            }
+
+            var worker = null;
+            var pending = null;      // {id, kind:'move'|'analysis', size, timer, lastInfo, lastSent}
+            var startedSize = 0;     // START already issued for this board size
+
+            function engineJsUrl() {
+              return new URL('models/rapfi/rapfi-single-simd128.js', document.baseURI).href;
+            }
+
+            function workerSrc() {
+              return [
+                'var ENGINE_JS = ' + JSON.stringify(engineJsUrl()) + ';',
+                'var engine = null;',
+                'var queuedBatches = [];',
+                'function out(line){ postMessage({kind:"stdout", line:String(line)}); }',
+                'function status(msg){ postMessage({kind:"status", message:msg}); }',
+                'function runBatch(cmds){',
+                '  for (var i = 0; i < cmds.length; i++) engine.sendCommand(cmds[i]);',
+                '  var pump = engine.pumpOnce || engine._gomocupLoopOnce;',
+                '  for (var j = 0; j < cmds.length; j++) pump();',
+                '}',
+                'function flush(){',
+                '  while (queuedBatches.length) {',
+                '    var b = queuedBatches.shift();',
+                '    try { runBatch(b); postMessage({kind:"batchDone"}); }',
+                '    catch (err) { postMessage({kind:"fatal", message:String(err && err.message || err)}); return; }',
+                '  }',
+                '}',
+                'self.onmessage = function(ev){',
+                '  var data = ev.data || {};',
+                '  if (data.type === "run") {',
+                '    try {',
+                '      status("loading");',
+                '      importScripts(ENGINE_JS);',
+                '      Rapfi({',
+                '        locateFile: function(f){ return ENGINE_JS.replace(/rapfi-single-simd128\\\\.js$/, f); },',
+                '        onReceiveStdout: function(line){ out(line); }',
+                '      }).then(function(e){ engine = e; status("ready"); postMessage({kind:"engineReady"}); flush(); });',
+                '    } catch (err) { postMessage({kind:"fatal", message:String(err && err.message || err)}); }',
+                '    return;',
+                '  }',
+                '  if (data.type === "commandBatch") {',
+                '    if (!engine) { queuedBatches.push(data.cmds || []); return; }',
+                '    try { runBatch(data.cmds || []); postMessage({kind:"batchDone"}); }',
+                '    catch (err) { postMessage({kind:"fatal", message:String(err && err.message || err)}); }',
+                '    return;',
+                '  }',
+                '};'
+              ].join('\\n');
+            }
+
+            function spawnWorker() {
+              if (worker) { try { worker.terminate(); } catch (e) {} }
+              worker = new Worker(URL.createObjectURL(new Blob([workerSrc()], { type: 'text/javascript' })));
+              worker.onmessage = onWorkerMessage;
+              worker.onerror = function (e) { fail('Rapfi worker error: ' + (e.message || 'unknown')); };
+              startedSize = 0;
+              worker.postMessage({ type: 'run' });
+            }
+
+            function failPending(message) {
+              if (!pending) { fail(message); return; }
+              clearTimeout(pending.timer);
+              var p = pending; pending = null;
+              if (p.kind === 'analysis') notify('analysisError', { id: p.id, message: message });
+              else notify('moveError', { id: p.id, message: message });
+            }
+
+            function onWorkerMessage(ev) {
+              var data = ev.data || {};
+              if (data.kind === 'status') {
+                notify('status', { message: data.message === 'loading'
+                  ? 'Loading Rapfi engine…' : 'Preparing Rapfi…' });
+                return;
+              }
+              if (data.kind === 'engineReady') { notify('ready'); return; }
+              if (data.kind === 'fatal') { failPending(data.message); return; }
+              if (data.kind === 'stdout') { handleStdout(data.line); return; }
+              /* batchDone: resolution happens through stdout lines */
+            }
+
+            function handleStdout(raw) {
+              var linesArr = String(raw == null ? '' : raw).split(/\\r?\\n/);
+              for (var i = 0; i < linesArr.length; i++) {
+                var line = linesArr[i].trim();
+                if (!line || !pending) continue;
+                var m = /^(\\d+)\\s*,\\s*(\\d+)\\s*$/.exec(line);
+                if (m) {
+                  /* final move of the search — 0-based, same coordinate space as the board */
+                  var x = Number(m[1]), y = Number(m[2]);
+                  var ok = x >= 0 && y >= 0 && x < pending.size && y < pending.size;
+                  clearTimeout(pending.timer);
+                  var p = pending; pending = null;
+                  var move = ok ? { x: x, y: y } : null;
+                  if (p.kind === 'analysis') notify('analysisResult', { id: p.id, move: move, info: p.lastInfo });
+                  else notify('move', { id: p.id, move: move });
+                  return;
+                }
+                if (/^ERROR/i.test(line)) {
+                  clearTimeout(pending.timer);
+                  var q = pending; pending = null;
+                  if (q.kind === 'analysis') notify('analysisError', { id: q.id, message: line });
+                  else notify('moveError', { id: q.id, message: line });
+                  return;
+                }
+                if (pending.kind === 'analysis') parseAnalysisLine(line);
+              }
+            }
+
+            function parseAnalysisLine(line) {
+              var p = pending;
+              var sp0 = line.indexOf(' ');
+              if (sp0 === -1) return;
+              var head = line.substring(0, sp0);
+              var tail = line.substring(sp0 + 1);
+              if (head !== 'INFO') return;
+              var sp = tail.indexOf(' ');
+              var key = sp === -1 ? tail : tail.substring(0, sp);
+              var val = sp === -1 ? '' : tail.substring(sp + 1);
+              var info = p.lastInfo || (p.lastInfo = {});
+              if (key === 'PV') {
+                if (val === 'DONE') { sendAnalysisInfo(p, true); return; }
+                info.pvIdx = parseInt(val, 10) || 0;
+                info.depth = 0; info.seldepth = 0; info.nodes = 0;
+                info.eval = ''; info.winrate = null; info.bestline = null;
+              } else if (key === 'NUMPV') { info.numpv = parseInt(val, 10) || 0; }
+              else if (key === 'DEPTH') { info.depth = parseInt(val, 10) || 0; }
+              else if (key === 'SELDEPTH') { info.seldepth = parseInt(val, 10) || 0; }
+              else if (key === 'NODES') { info.nodes = parseInt(val, 10) || 0; }
+              else if (key === 'TOTALNODES') { info.totalnodes = parseInt(val, 10) || 0; }
+              else if (key === 'TOTALTIME') { info.totaltime = parseInt(val, 10) || 0; }
+              else if (key === 'SPEED') { info.speed = parseInt(val, 10) || 0; }
+              else if (key === 'EVAL') { info.eval = val; }
+              else if (key === 'WINRATE') {
+                var f = parseFloat(val);
+                if (!isNaN(f)) info.winrate = f;
+              } else if (key === 'BESTLINE') {
+                var pts = (val.match(/\\d+\\s*,\\s*\\d+/g) || []).map(function (s) {
+                  var c = s.split(',');
+                  return [parseInt(c[0], 10), parseInt(c[1], 10)];
+                });
+                if (pts.length) info.bestline = pts;
+              }
+              sendAnalysisInfo(p, false);
+            }
+
+            function sendAnalysisInfo(p, force) {
+              if (!p.lastInfo) return;
+              var now = Date.now();
+              if (!force && now - (p.lastSent || 0) < 250) return;
+              p.lastSent = now;
+              notify('analysisInfo', { id: p.id, info: JSON.parse(JSON.stringify(p.lastInfo)) });
+            }
+
+            function setupCommands(size, budgetMs) {
+              var cmds = [];
+              if (startedSize !== size) { cmds.push('START ' + size); startedSize = size; }
+              cmds.push('INFO rule 0');
+              cmds.push('INFO SHOW_DETAIL 2');
+              cmds.push('INFO timeout_turn ' + budgetMs);
+              cmds.push('INFO timeout_match 900000');
+              return cmds;
+            }
+
+            function boardCommand(size, moves) {
+              if (!moves || !moves.length) return 'BEGIN';
+              var s = 'BOARD';
+              for (var i = 0; i < moves.length; i++) {
+                var x = moves[i].p % size, y = Math.floor(moves[i].p / size);
+                s += ' ' + x + ',' + y + ',' + moves[i].c;
+              }
+              return s + ' DONE';
+            }
+
+            function startRequest(kind, request, budgetMs, timeoutMs, errorType) {
+              if (!worker) { notify(errorType, { id: request.id, message: 'Rapfi worker is not running.' }); return; }
+              var id = request.id;
+              var size = request.size || 15;
+              var cmds = setupCommands(size, budgetMs);
+              cmds.push(boardCommand(size, request.moves || []));
+              pending = {
+                id: id, kind: kind, size: size, lastInfo: null, lastSent: 0,
+                timer: setTimeout(function () {
+                  pending = null;
+                  notify(errorType, { id: id, message: 'Rapfi ' + kind + ' request timed out.' });
+                }, timeoutMs)
+              };
+              worker.postMessage({ type: 'commandBatch', cmds: cmds });
+            }
+
+            function handleMove(request) {
+              startRequest('move', request, ENGINE_TIMEOUT_TURN, 150000, 'moveError');
+            }
+
+            function handleAnalyze(request) {
+              startRequest('analysis', request, request.budgetMs || ANALYSIS_TIMEOUT_TURN, 240000, 'analysisError');
+            }
+
+            window.addEventListener('message', function (event) {
+              if (event.source !== parent) return;
+              var data = event.data || {};
+              if (data.type === 'move') handleMove(data);
+              else if (data.type === 'analyze') handleAnalyze(data);
+              else if (data.type === 'stop') {
+                if (pending) { clearTimeout(pending.timer); pending = null; }
+                spawnWorker();               /* terminate the thinking worker and respawn */
+              }
+            });
+
+            window.addEventListener('error', function (e) {
+              fail(e.message || 'Rapfi engine runtime error.');
+            });
+
+            spawnWorker();
+          })();
+          </script>
+          </body>
+          </html>
+          '''
+          n3 = save('engine-rapfi.html', ENGINE_HTML)
+          print(f'engine-rapfi.html -> {n3} bytes')
+
+          # ---------------- patch the rapfi glue (push-only sendCommand + exposed pumpOnce) ----------------
+
+          GLUE = load('rapfi-single-simd128.js')
+          GLUE_OLD = 'Module.sendCommand=function(m){a.push(m+"\\n");k()}'
+          GLUE_NEW = 'Module.sendCommand=function(m){a.push(m+"\\n")};Module.pumpOnce=k'
+          cnt = GLUE.count(GLUE_OLD)
+          if cnt != 1:
+              sys.exit(f'FATAL glue: anchor count={cnt}')
+          n4 = save('rapfi-single-simd128.js', GLUE.replace(GLUE_OLD, GLUE_NEW))
+          print(f'rapfi-single-simd128.js {len(GLUE.encode("utf-8"))} -> {n4} bytes (patched)')
+
+          # ---------------- install-models.yml: add glue patch step ----------------
+
+          YML = load('install-models.yml')
+          YML_OLD = '''          cd models/rapfi
+                    grep -v '  SHA256SUMS$' SHA256SUMS | sha256sum -c -
+                    ls -la
+          '''
+          YML_NEW = '''          cd models/rapfi
+                    grep -v '  SHA256SUMS$' SHA256SUMS | sha256sum -c -
+                    ls -la
+
+                - name: Patch rapfi glue for batched commands
+                  run: |
+                    python3 - <<'PY'
+                    p = 'models/rapfi/rapfi-single-simd128.js'
+                    s = open(p, encoding='utf-8').read()
+                    old = 'Module.sendCommand=function(m){a.push(m+"\\\\n");k()}'
+                    new = 'Module.sendCommand=function(m){a.push(m+"\\\\n")};Module.pumpOnce=k'
+                    assert s.count(old) == 1, 'rapfi glue anchor not found'
+                    open(p, 'w', encoding='utf-8').write(s.replace(old, new))
+                    print('rapfi glue patched: sendCommand=push-only, pumpOnce exposed')
+                    PY
+          '''
+          cnt = YML.count(YML_OLD)
+          if cnt != 1:
+              sys.exit(f'FATAL install-models.yml: anchor count={cnt}')
+          n5 = save('install-models.yml', YML.replace(YML_OLD, YML_NEW))
+          print(f'install-models.yml -> {n5} bytes')
+
+          # ---------------- sanity checks ----------------
+
+          for name in ['index.html', 'beta.html']:
+              s = open(os.path.join(OUT, name), encoding='utf-8').read()
+              checks = {
+                  'gomocalc mentions (lowercase)': s.count('gomocalc'),
+                  'GOMOCALC const': s.count('GOMOCALC'),
+                  'window.open gomocalc': s.count('window.open(gomocalc'),
+                  'betaSwitchBtn': s.count('betaSwitchBtn'),
+                  'analyzePositionBtn': s.count('analyzePositionBtn'),
+                  'stopAnalysisBtn': s.count('stopAnalysisBtn'),
+                  'requestRapfiAnalysis': s.count('requestRapfiAnalysis'),
+                  'analysisResult handling': s.count("data.type === 'analysisResult'"),
+                  'analysisBest marker': s.count('analysisBest'),
+                  'endCopyPos': s.count('endCopyPos'),
+                  'posStrOf': s.count('posStrOf'),
+                  'gomocalcPosStr leftovers': s.count('gomocalcPosStr'),
+              }
+              print(f'--- {name} ---')
+              for k, v in checks.items():
+                  print(f'    {k}: {v}')
+
+          # leftover risk: 'analysisOpened' key removed but still referenced?
+          for name in ['index.html', 'beta.html']:
+              s = open(os.path.join(OUT, name), encoding='utf-8').read()
+              for key in ['analysisOpened', 'gomocalcReview', 'GOMOCALC_BASE', 'gomocalcUrl', 'openGomocalc']:
+                  if key in s:
+                      print(f'!! {name}: leftover reference to {key}')
+          print('build done.')
+
+
+          PYEOF
+
+      - name: Validate inline JavaScript
+        run: |
+          python3 - <<'PY'
+          import re, subprocess, sys
+          ok = True
+          for f in ['index.html', 'beta.html']:
+              html = open(f, encoding='utf-8').read()
+              blocks = re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.S)
+              if not blocks:
+                  print('no inline script in', f); ok = False; continue
+              open('/tmp/inline_' + f + '.js', 'w', encoding='utf-8').write(max(blocks, key=len))
+          open('/tmp/inline_engine.js', 'w', encoding='utf-8').write(
+              re.findall(r'<script>(.*?)</script>', open('engine-rapfi.html', encoding='utf-8').read(), re.S)[0])
+          sys.exit(0 if ok else 1)
+          PY
+          node --check /tmp/inline_index.html.js
+          node --check /tmp/inline_beta.html.js
+          node --check /tmp/inline_engine.js
+          node --check models/rapfi/rapfi-single-simd128.js
+          echo "JavaScript syntax OK."
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat
+          if git diff --cached --quiet; then
+            echo "Nothing to commit."
+            exit 0
+          fi
+          git commit -m "Replace external Gomocalc analysis with in-site Rapfi engine analysis"
+          git push origin main
+          echo "In-site analysis patch applied and pushed."
