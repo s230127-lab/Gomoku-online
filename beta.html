@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="15×15 五子棋線上對弈：人機對弈（Katagomo Lv 5、Rapafi Lv 6）、雙人對弈、面對面對弈，並可一鍵使用 Gomoku Calculator（gomocalc.github.io）分析棋局。">
+<meta name="description" content="15×15 五子棋線上對弈：人機對弈（Katagomo Lv 5、Rapafi Lv 6）、雙人對弈、面對面對弈，並可離線以內建引擎分析棋局。">
 <title>五子棋 · Beta UI</title>
 <style>
   :root {
@@ -100,6 +100,13 @@
   .analysis-actions { display:flex; gap:6px; flex-wrap:wrap; }
   .analysis-actions button { min-height:36px; padding:6px 9px; font-size:.86rem; }
   .analysis-summary { margin:10px 0 6px; font-size:.92rem; font-variant-numeric:tabular-nums; }
+  .analysis-metrics { margin:6px 0 4px; }
+  .analysis-wr { position:relative; height:16px; background:#e9e2d4; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .analysis-wr-bar { position:absolute; top:0; bottom:0; left:0; width:50%; background:#1c1c1c; transition:width .25s ease; }
+  .analysis-wr-text { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:.72rem; font-weight:600; color:#111; font-variant-numeric:tabular-nums; }
+  .analysis-stats { margin-top:4px; color:var(--muted); font-size:.78rem; font-variant-numeric:tabular-nums; }
+  .analysis-lines { margin:6px 0 0; padding-left:1.3em; font-size:.86rem; }
+  .analysis-lines li { margin:2px 0; line-height:1.5; }
   .analysis-tree-hint { margin:3px 0 6px; color:var(--muted); font-size:.78rem; line-height:1.4; }
   .analysis-moves { margin:6px 0 0; padding-left:1.6rem; display:grid; grid-template-columns:repeat(auto-fit,minmax(112px,1fr)); gap:6px; }
   .analysis-moves li { padding-left:2px; }
@@ -776,24 +783,30 @@
 <section class="ai-analysis" id="aiAnalysisPanel" aria-labelledby="aiAnalysisTitle">
   <div class="ai-analysis-head">
     <div>
-      <strong id="aiAnalysisTitle">棋局分析（Gomocalc）</strong>
-      <p id="aiAnalysisHint">使用 Gomoku Calculator（gomocalc.github.io）分析目前棋局：勝率、最佳著手與主要變化。</p>
+      <strong id="aiAnalysisTitle">棋局分析（Rapfi 引擎）</strong>
+      <p id="aiAnalysisHint">由內建 Rapfi 引擎（Gomoku Calculator 採用的同一引擎）在本機分析目前棋局：勝率、最佳著手與主要變化。</p>
     </div>
     <div class="analysis-actions">
       <button id="analyzePositionBtn" class="primary" type="button">分析目前局面</button>
       <button id="analyzeFullGameBtn" type="button">整局棋譜分析</button>
       <button id="copyPosBtn" type="button">複製棋譜</button>
+      <button id="stopAnalysisBtn" type="button" hidden>停止分析</button>
       <button id="clearAnalysisBtn" type="button">清除分析</button>
     </div>
   </div>
   <div class="analysis-summary" id="aiAnalysisSummary" aria-live="polite">尚未分析。按「分析目前局面」開始。</div>
-  <p class="analysis-tree-hint" id="analysisTreeHint">棋譜以 Gomocalc 格式顯示，可直接貼到 gomocalc.com 分析。</p>
+  <div class="analysis-metrics" id="analysisMetrics" hidden>
+    <div class="analysis-wr"><div class="analysis-wr-bar" id="analysisWrBar"></div><span class="analysis-wr-text" id="analysisWrText"></span></div>
+    <div class="analysis-stats" id="analysisStats"></div>
+  </div>
+  <ol class="analysis-lines" id="analysisLines" hidden></ol>
+  <p class="analysis-tree-hint" id="analysisTreeHint">分析由本頁內嵌引擎即時運算，無需離開本站；棋譜位置字串可用「複製棋譜」分享。</p>
   <p class="analysis-pos"><span id="posStrLabel">目前棋譜</span>：<code id="posStrBox"></code></p>
   <div class="analysis-chart-wrap" id="analysisChartWrap" hidden>
-    <div class="analysis-chart-label" id="analysisChartLabel">整局黑方形勢估算走勢（本機快速評估）</div>
+    <div class="analysis-chart-label" id="analysisChartLabel">整局黑方勝率走勢（Rapfi 引擎分析）</div>
     <canvas id="analysisChart" width="900" height="180"></canvas>
   </div>
-  <p class="analysis-disclaimer" id="aiAnalysisDisclaimer">Gomocalc 為外部線上分析工具（原 gomocalc.github.io，現已遷移至 gomocalc.com），在新分頁開啟後於該網站內運算。本頁內建的走勢圖僅為本機快速形勢估算，供落子參考。</p>
+  <p class="analysis-disclaimer" id="aiAnalysisDisclaimer">分析由本頁內嵌的 Rapfi 引擎在本機運算，不會連線到外部網站，結果僅供落子參考。「整局棋譜分析」會逐局面搜尋並畫出黑方勝率曲線。</p>
 </section>
 
 <details>
@@ -814,8 +827,8 @@
     <p id="gameEndSubtitle" class="game-end-subtitle">本局結果</p>
     <div id="gameEndSummary" class="game-end-summary" aria-live="polite"></div>
     <div id="endScoreChartWrap" class="end-chart-wrap" hidden>
-      <div class="analysis-chart-label" id="endScoreChartLabel">整局黑方形勢估算走勢</div>
-      <canvas id="endScoreChart" role="img" aria-label="整局黑方形勢估算走勢"></canvas>
+      <div class="analysis-chart-label" id="endScoreChartLabel">整局黑方形勢估算走勢（本機快速估算）</div>
+      <canvas id="endScoreChart" role="img" aria-label="整局黑方形勢估算走勢（本機快速估算）"></canvas>
     </div>
     <p id="endChartUnavailable" class="end-chart-note" hidden></p>
     <p id="endChartNote" class="end-chart-note"></p>
@@ -846,7 +859,7 @@
    * 面對面模式、勝利動畫、Firebase 排行榜。
    * 遊戲引擎：Lv 1–4 內建啟發式搜尋；Lv 5 Katagomo ONNX 模型（onnxruntime-web）；
    * Lv 6 Rapafi WASM 引擎（engine-rapfi.html 隱藏 iframe）。
-   * 棋局分析：Gomoku Calculator（gomocalc.github.io，現址 gomocalc.com）。 */
+   * 棋局分析：內建 Rapfi 引擎（engine-rapfi.html 隱藏 iframe；Gomoku Calculator 同款）。 */
 
   const EMPTY = 0, B = 1, W = 2;
   let language = 'zh';
@@ -862,9 +875,7 @@
     new URL('models/katagomo.onnx', document.baseURI).href;
   const NET_LABEL = 'Lv 5 · Katagomo 模型';
   const RAPFI_LABEL = 'Lv 6 · Rapafi 引擎';
-  // Gomoku Calculator（原 gomocalc.github.io）已整站遷移至 gomocalc.com；
-  // 舊域名的跳轉不會保留路徑，因此分析連結直接指向 gomocalc.com 並把棋譜放在路徑中。
-  const GOMOCALC_BASE = 'https://gomocalc.com/';
+  // 棋局分析完全在本頁內以 Rapfi 引擎運算（engine-rapfi.html 隱藏 iframe），不會跳轉外部網站。
 
   const I18N = {
     zh: {
@@ -876,7 +887,7 @@
         {title:"選擇玩法與棋盤",text:"在棋盤上方選擇人機對弈、雙人對弈或面對面對弈。你也可以選擇 9 路、13 路或 15 路棋盤；預設為標準的 15 路棋盤。"},
         {title:"設定電腦與棋色",text:"人機模式可選擇電腦等級，以及自己執黑或執白。Lv 1–4 在瀏覽器內運算；Lv 5 首次使用會下載約 88 MB 的 Katagomo 模型（僅支援 15 路棋盤）；Lv 6 是 Rapafi 引擎。"},
         {title:"在交叉點落子",text:"黑方先行，之後輪流落子。點擊或觸控棋盤交叉點即可落子；先在橫、豎或斜線上連成五子（或以上）者獲勝。"},
-        {title:"使用對局按鈕",text:"「悔棋」返回上一個局面（人機模式會同時撤銷電腦的回應）；「認輸」結束對局。落子數手後，可用 AI 分析把棋局送到 Gomocalc 查看勝率與最佳著手。"},
+        {title:"使用對局按鈕",text:"「悔棋」返回上一個局面（人機模式會同時撤銷電腦的回應）；「認輸」結束對局。落子數手後，可按「分析目前局面」用內建引擎查看勝率與最佳著手。"},
         {title:"與朋友同機對弈",text:"雙人模式讓兩位玩家輪流使用同一棋盤。面對面模式可把平板或筆電平放在兩人中間，白方坐上方、黑方坐下方，雙方的資訊與按鈕會朝向各自一側。右上方可切換語言，也可隨時按「新手導覽」重看說明。"}
       ],
       signIn:"使用 Google 登入以記錄成績", signOut:"登出", loginForResults:"登入後即可保存勝負紀錄並登上排行榜。",
@@ -915,24 +926,31 @@
       endDrawTitle:"本局和棋", endFiveSubtitle:"本局以五連結束。", endDrawSubtitle:"棋盤已滿，雙方和棋。",
       endResignSubtitle:"本局以認輸結束。",
       endResignDetails:"{winner}獲勝，{loser}認輸。",
-      endMoves:"總手數：", endDuration:"用時：", endMoveList:"棋譜（Gomocalc 格式）：",
-      endChartNote:"下方走勢圖為本機快速形勢估算；點「在 Gomocalc 中復盤」可在 Gomoku Calculator 進行完整分析。",
+      endMoves:"總手數：", endDuration:"用時：", endMoveList:"棋譜（位置字串）：",
+      endChartNote:"下方走勢圖為本機快速形勢估算；回到遊戲畫面後可用「整局棋譜分析」取得引擎勝率曲線。",
       endChartUnavailable:"Chart.js 未能載入，因此目前無法顯示走勢圖。",
       endHome:"回到首頁",endNewGame:"新遊戲",endAutoRestart:"{n} 秒後自動開始新局",
       rankPoints:"{p} 分 · 勝 {w} · 敗 {l} · 和 {d}",
       saved:"已保存本局成績。", needLogin:"本局尚未保存。請使用 Google 登入以記錄成績。",
       saveFailed:"成績保存失敗；請檢查 Firebase 設定及 Firestore 規則。",
-      aiAnalysisTitle:"棋局分析（Gomocalc）",
-      aiAnalysisHint:"使用 Gomoku Calculator（gomocalc.github.io）分析目前棋局：勝率、最佳著手與主要變化。",
-      analyzePosition:"分析目前局面",analyzeFullGame:"整局棋譜分析",copyPos:"複製棋譜",clearAnalysis:"清除分析",
-      analysisIdle:"尚未分析。按「分析目前局面」把目前棋局送到 Gomocalc 開啟線上分析。",
-      analysisOpened:"已在 Gomocalc 開啟分析：", analysisCopied:"棋譜已複製，可到 Gomocalc 貼上分析。",
+      aiAnalysisTitle:"棋局分析（Rapfi 引擎）",
+      aiAnalysisHint:"由內建 Rapfi 引擎（Gomoku Calculator 採用的同一引擎）在本機分析目前棋局：勝率、最佳著手與主要變化。",
+      analyzePosition:"分析目前局面",analyzeFullGame:"整局棋譜分析",copyPos:"複製棋譜",clearAnalysis:"清除分析",analyzeStop:"停止分析",
+      analysisIdle:"尚未分析。按「分析目前局面」，由內建引擎即時分析目前棋局。",
+      analysisRunning:"引擎分析中…", analysisRunningFull:"整局引擎分析中（第 {i}/{n} 個局面）…",
+      analysisDone:"分析完成。", analysisCopied:"棋譜字串已複製。",
+      analysisError:"引擎分析失敗：{msg}", analysisStopped:"已停止分析。",
       analysisEmptyBoard:"目前是空棋盤，先落子再分析。",
-      analysisTreeHint:"棋譜以 Gomocalc 格式顯示，可直接貼到 gomocalc.com 分析。",
+      analysisWr:"黑 {b}% · 白 {w}%", analysisWrLine:"勝率 {wr}",
+      analysisSideB:"輪到黑方", analysisSideW:"輪到白方",
+      analysisStats:"深度 {d}/{sd} · 節點 {n} · 速度 {speed} n/s · 用時 {t} ms",
+      analysisBest:"最佳著手：{mv}", analysisEval:"評分 {ev}", analysisPV:"主變化：{pv}",
+      analysisTreeHint:"分析由本頁內嵌引擎即時運算，無需離開本站；棋譜位置字串可用「複製棋譜」分享。",
       posStrLabel:"目前棋譜", posStrEmpty:"（空棋盤）",
-      analysisGameTitle:"整局黑方形勢估算走勢（本機快速評估）",
-      analysisDisclaimer:"Gomocalc 為外部線上分析工具（原 gomocalc.github.io，現已遷移至 gomocalc.com），在新分頁開啟後於該網站內運算。本頁內建的走勢圖僅為本機快速形勢估算，供落子參考。",
-      gomocalcReview:"在 Gomocalc 中復盤",
+      analysisGameTitle:"整局黑方勝率走勢（Rapfi 引擎分析）",
+      chartLocalTitle:"整局黑方形勢估算走勢（本機快速評估）",
+      analysisDisclaimer:"分析由本頁內嵌的 Rapfi 引擎在本機運算，不會連線到外部網站，結果僅供落子參考。「整局棋譜分析」會逐局面搜尋並畫出黑方勝率曲線。",
+      endCopyPos:"複製棋譜字串",
       detailTitle:"規則與電腦等級",
       details:[
         "黑先白後，雙方輪流在交叉點落子。先在橫、豎或斜線上連成五子（或以上）者獲勝；無禁手規則。",
@@ -940,7 +958,7 @@
         "「悔棋」返回上一個局面：人機模式會同時撤銷電腦的回應；「認輸」會立即結束對局。",
         "面對面模式：把裝置平放在兩人中間，白方坐上方、黑方坐下方，各自資訊與按鈕會朝向自己。認輸需要連按兩次以防誤觸。",
         "Lv 5 使用儲存在本專案 models/katagomo.onnx 的 Katagomo 模型（約 88 MB）。模型推論完全在你的裝置上執行，不會呼叫遠端 AI 推論 API。首次載入仍需傳輸約 88 MB。",
-        "Lv 1 隨機落子。Lv 2 使用基本戰術規則。Lv 3 與 Lv 4 加入蒙地卡羅模擬；Lv 4 思考較久。Lv 6 使用 Rapfi WASM 引擎（Gomocup 協議）完整搜尋；首次使用會載入引擎檔案。棋局分析按鈕會把棋譜送到 Gomocalc（gomocalc.github.io，現址 gomocalc.com）在新分頁分析。"
+        "Lv 1 隨機落子。Lv 2 使用基本戰術規則。Lv 3 與 Lv 4 加入蒙地卡羅模擬；Lv 4 思考較久。Lv 6 使用 Rapfi WASM 引擎（Gomocup 協議）完整搜尋；首次使用會載入引擎檔案。棋局分析按鈕以內建引擎在本機運算，不會開啟外部網站。"
       ],
       loadingRapfi: '正在載入 Rapafi 引擎…',
       lvNetDownload: 'Lv 5 · Katagomo 模型(首次使用時下載)',
@@ -960,7 +978,7 @@
         {title:"Choose a game and board",text:"Use the selectors above the board to choose Play vs computer, Two players or Face-to-face. You can also choose a 9×9, 13×13 or 15×15 board; 15×15 is the standard size and the default."},
         {title:"Set the computer and your colour",text:"In Play vs computer mode, choose a computer level and whether you play Black or White. Lv 1–4 run in your browser. The first use of Lv 5 downloads the roughly 88 MB Katagomo model (15×15 boards only). Lv 6 is the Rapfi engine."},
         {title:"Play on an intersection",text:"Black moves first, then players take turns. Click or tap an intersection to place a stone: five or more stones in a row — horizontally, vertically or diagonally — win the game."},
-        {title:"Use the game controls",text:"Undo returns to the previous position (in computer mode it also takes back the computer's reply), and Resign ends the game. After a few moves, use the AI analysis buttons to send the game to Gomocalc for win-rate and best-move analysis."},
+        {title:"Use the game controls",text:"Undo returns to the previous position (in computer mode it also takes back the computer's reply), and Resign ends the game. After a few moves, press \"Analyse current position\" to see win rate and best moves from the built-in engine."},
         {title:"Play with someone beside you",text:"Two-player mode lets two people take turns on the same board. In Face-to-face mode, place a tablet or laptop between the players, with White at the top and Black at the bottom; each side's information and controls face that player. Change the language in the top bar, or reopen this guide at any time."}
       ],
       signIn:"Sign in with Google to save results",signOut:"Sign out",loginForResults:"Sign in to save game results and appear on the leaderboard.",
@@ -999,24 +1017,31 @@
       endDrawTitle:"Draw", endFiveSubtitle:"This game ended with five in a row.", endDrawSubtitle:"The board is full; the game is a draw.",
       endResignSubtitle:"This game ended by resignation.",
       endResignDetails:"{winner} wins because {loser} resigned.",
-      endMoves:"Moves: ", endDuration:"Duration: ", endMoveList:"Move list (Gomocalc format): ",
-      endChartNote:"The chart below is a local quick estimate. Press \"Review in Gomocalc\" for a full analysis in Gomoku Calculator.",
+      endMoves:"Moves: ", endDuration:"Duration: ", endMoveList:"Move list (position string): ",
+      endChartNote:"The chart below is a local quick estimate. Back in the game view, use \"Analyse whole game\" for a full engine win-rate analysis.",
       endChartUnavailable:"Chart.js could not be loaded, so the trend chart is unavailable.",
       endHome:"Back to home",endNewGame:"New game",endAutoRestart:"Starting a new game in {n}s",
       rankPoints:"{p} pts · W {w} · L {l} · D {d}",
       saved:"Game result saved.",needLogin:"This result is not saved yet. Sign in with Google to record it.",
       saveFailed:"Could not save the result. Check Firebase configuration and Firestore rules.",
-      aiAnalysisTitle:"Position analysis (Gomocalc)",
-      aiAnalysisHint:"Analyse the current game with Gomoku Calculator (gomocalc.github.io): win rate, best moves and main lines.",
-      analyzePosition:"Analyse current position",analyzeFullGame:"Analyse whole game",copyPos:"Copy moves",clearAnalysis:"Clear analysis",
-      analysisIdle:"Not analysed yet. Press \"Analyse current position\" to open Gomocalc.",
-      analysisOpened:"Opened in Gomocalc: ", analysisCopied:"Move list copied — paste it into Gomocalc.",
+      aiAnalysisTitle:"Position analysis (Rapfi engine)",
+      aiAnalysisHint:"Analyse the current position locally with the built-in Rapfi engine (the same engine Gomoku Calculator uses): win rate, best moves and main lines.",
+      analyzePosition:"Analyse current position",analyzeFullGame:"Analyse whole game",copyPos:"Copy moves",clearAnalysis:"Clear analysis",analyzeStop:"Stop analysis",
+      analysisIdle:"Not analysed yet. Press \"Analyse current position\" to let the engine analyse the game.",
+      analysisRunning:"Engine analysing…", analysisRunningFull:"Analysing whole game (position {i}/{n})…",
+      analysisDone:"Analysis complete.", analysisCopied:"Move string copied.",
+      analysisError:"Engine analysis failed: {msg}", analysisStopped:"Analysis stopped.",
       analysisEmptyBoard:"The board is empty. Play a move first.",
-      analysisTreeHint:"The move list is shown in Gomocalc format and can be pasted directly into gomocalc.com.",
+      analysisWr:"Black {b}% · White {w}%", analysisWrLine:"Win rate {wr}",
+      analysisSideB:"Black to play", analysisSideW:"White to play",
+      analysisStats:"Depth {d}/{sd} · Nodes {n} · {speed} n/s · {t} ms",
+      analysisBest:"Best move: {mv}", analysisEval:"Eval {ev}", analysisPV:"Main line: {pv}",
+      analysisTreeHint:"Analysis runs live inside this page — no external site involved. Use \"Copy moves\" to share the position string.",
       posStrLabel:"Current moves", posStrEmpty:"(empty board)",
-      analysisGameTitle:"Black evaluation trend over the game (local quick estimate)",
-      analysisDisclaimer:"Gomocalc is an external online tool (originally gomocalc.github.io, now gomocalc.com) and runs in the new tab. The built-in chart is only a local quick estimate for reference.",
-      gomocalcReview:"Review in Gomocalc",
+      analysisGameTitle:"Black win-rate trend over the game (Rapfi engine analysis)",
+      chartLocalTitle:"Black evaluation trend over the game (local quick estimate)",
+      analysisDisclaimer:"Analysis runs locally through the embedded Rapfi engine — no external website is involved. Results are for reference. \"Analyse whole game\" searches every position and draws the black win-rate curve.",
+      endCopyPos:"Copy move string",
       detailTitle:"Rules and computer levels",
       details:[
         "Black plays first, then players alternate. Five or more stones in a row — horizontally, vertically or diagonally — win the game. Freestyle rules are used.",
@@ -1024,7 +1049,7 @@
         "Undo returns to the previous position: in computer mode it also takes back the computer's reply. Resign ends the game immediately.",
         "Face-to-face mode: place the device between the players, with White at the top and Black at the bottom. Controls face each player. Resignation requires a second confirmation.",
         "Lv 5 loads the Katagomo model stored at models/katagomo.onnx (about 88 MB). Inference runs locally in your browser; no remote AI inference API is used. The first load transfers about 88 MB.",
-        "Lv 1 plays randomly. Lv 2 uses basic tactical rules. Lv 3 and Lv 4 use Monte Carlo simulations; Lv 4 thinks longer. Lv 6 uses the Rapfi WASM engine (Gomocup protocol) for a full search; engine files load on first use. The analysis buttons send the move list to Gomocalc (gomocalc.github.io, now gomocalc.com) for analysis in a new tab."
+        "Lv 1 plays randomly. Lv 2 uses basic tactical rules. Lv 3 and Lv 4 use Monte Carlo simulations; Lv 4 thinks longer. Lv 6 uses the Rapfi WASM engine (Gomocup protocol) for a full search; engine files load on first use. The analysis buttons run the built-in engine locally; no external website is opened."
       ],
       loadingRapfi: 'Loading Rapafi engine…',
       lvNetDownload: 'Lv 5 · Katagomo model (downloads on first use)',
@@ -1108,8 +1133,8 @@
       homeBtn:'home',gameLeaderboardBtn:'gameLeaderboard',gameLeaderboardTitle:'rankTitle',
       refreshGameRanks:'refresh',closeGameLeaderboard:'close',
       menu:'menu',new:'newGame',undo:'undo',resign:'resign',
-      endHomeBtn:'endHome',endGomocalcBtn:'gomocalcReview',endNewGameBtn:'endNewGame',
-      autoRestartLabel:'autoRestart',analyzePositionBtn:'analyzePosition',analyzeFullGameBtn:'analyzeFullGame',
+      endHomeBtn:'endHome',endGomocalcBtn:'endCopyPos',endNewGameBtn:'endNewGame',
+      autoRestartLabel:'autoRestart',analyzePositionBtn:'analyzePosition',analyzeFullGameBtn:'analyzeFullGame',stopAnalysisBtn:'analyzeStop',
       copyPosBtn:'copyPos',clearAnalysisBtn:'clearAnalysis',
       aiAnalysisTitle:'aiAnalysisTitle',aiAnalysisHint:'aiAnalysisHint',aiAnalysisDisclaimer:'analysisDisclaimer',
       analysisChartLabel:'analysisGameTitle',analysisTreeHint:'analysisTreeHint',posStrLabel:'posStrLabel'
@@ -1182,7 +1207,10 @@
   let deferredBotMove = null;
   let restartTimer = 0, restartLeft = null;
   let analysisChartObj = null;
-  let analysisState = { kind: 'idle', url: '' };
+  let analysisState = { kind: 'idle' };
+  let engineAnalysis = null;   // 進行中的引擎分析請求 {id, resolve, reject, onInfo, timer, lastInfo}
+  let fullGameRun = null;      // 整局分析執行狀態 {running, cancelled, silent, idx}
+  let analysisBest = null;     // 引擎建議著手 {x, y}（畫在棋盤上）
   let firebaseAuth = null, firestore = null, currentUser = null, firebaseInitError = null;
   let pendingResults = [], savingResults = false;
   const firebaseConfig = {
@@ -1345,6 +1373,7 @@
 
   function play(x, y) {
     if (manualTimerPaused || phase !== 'play') return;
+    if (engineAnalysis || (fullGameRun && fullGameRun.running)) abortEngineAnalysis(true);
     if (board[idx(x, y)] !== EMPTY) return flash(say('occupied'));
     snapshot();
     prevBoard = board;
@@ -1599,7 +1628,7 @@
     const posLine = document.createElement('p');
     posLine.textContent = say('endMoveList');
     const code = document.createElement('code');
-    code.textContent = gomocalcPosStr(moveLog) || say('posStrEmpty');
+    code.textContent = posStrOf(moveLog) || say('posStrEmpty');
     posLine.appendChild(code);
     $('gameEndSummary').appendChild(posLine);
     $('endChartNote').textContent = say('endChartNote');
@@ -1612,7 +1641,7 @@
       $('endChartUnavailable').textContent = say('endChartUnavailable');
     }
     $('endHomeBtn').textContent = say('endHome');
-    $('endGomocalcBtn').textContent = say('gomocalcReview');
+    $('endGomocalcBtn').textContent = say('endCopyPos');
     $('endNewGameBtn').textContent = say('endNewGame');
     $('endRestartNote').textContent = '';
   }
@@ -2077,52 +2106,237 @@ window.addEventListener('message', event => {
     rapfiPending.delete(data.id);
     if (data.type === 'moveError') item.reject(new Error(data.message || 'Rapfi move failed.'));
     else item.resolve(data.move || null);
+    return;
+  }
+  if (data.type === 'analysisInfo') {
+    const item = engineAnalysis;
+    if (item && item.id === data.id && item.onInfo) item.onInfo(data.info || {});
+    return;
+  }
+  if (data.type === 'analysisResult' || data.type === 'analysisError') {
+    const item = engineAnalysis;
+    if (!item || item.id !== data.id) return;
+    clearTimeout(item.timer);
+    engineAnalysis = null;
+    if (data.type === 'analysisError') item.reject(new Error(data.message || 'Rapfi analysis failed.'));
+    else item.resolve({ move: data.move || null, info: data.info || null });
   }
 });
-/* ================= Gomocalc 棋局分析 =================
- * Gomoku Calculator（gomocalc.github.io → gomocalc.com）支援把棋譜放在 URL 路徑中：
- *   https://gomocalc.com/<posStr>
- * posStr 格式（對應 gomocalc 前端 posStr）：每手 = 列字母(a+x) + 行號(size - y)，
- * 不帶分隔符，例如 h8i9j10；傳入後 gomocalc 於 mounted 時 setPosStr 解析。 */
-function gomocalcPosStr(moves) {
+/* ================= 棋局分析（內建 Rapfi 引擎） =================
+ * 分析完全在本頁進行：把局面送進 engine-rapfi.html 的 Rapfi WASM 引擎
+ * （Gomoku Calculator 採用的同一引擎），以 Gomocup 協議搜尋，串流回
+ * INFO DEPTH/EVAL/WINRATE/BESTLINE。引擎座標為 0 基、y 從上往下，與棋盤一致。
+ * posStr：每手 = 列字母(a+x) + 行號(size - y)，例如 h8i9j10。 */
+function posStrOf(moves) {
   return moves.map(m => {
     const x = m.p % N, y = (m.p / N) | 0;
     return String.fromCharCode(97 + x) + (N - y);
   }).join('');
 }
 
-function gomocalcUrl(moves) {
-  const s = gomocalcPosStr(moves);
-  // gomocalc 的 vue-router 為 hash 模式（實測驗證）：分享連結為 https://gomocalc.com/#/<posStr>
-  return s ? GOMOCALC_BASE + '#/' + s : GOMOCALC_BASE;
+function coordName(x, y) {
+  return String.fromCharCode(97 + x) + (N - y);
 }
 
 function updatePosBox() {
-  const s = gomocalcPosStr(moveLog);
+  const s = posStrOf(moveLog);
   $('posStrBox').textContent = s || say('posStrEmpty');
 }
 
-function openGomocalc(moves, label) {
-  if (!moves.length) {
-    analysisState = { kind: 'empty', url: '' };
-    $('aiAnalysisSummary').textContent = say('analysisEmptyBoard');
-    return;
-  }
-  const url = gomocalcUrl(moves);
-  window.open(url, '_blank', 'noopener');
-  $('aiAnalysisSummary').textContent = say('analysisOpened') + url;
-  analysisState = { kind: 'opened', url: url };
-  if (label) renderLocalChart(moves, label);
+/* 引擎分析請求：moves 送至 engine-rapfi.html，onInfo 於搜尋期間串流即時資訊。 */
+function requestRapfiAnalysis(moves, budgetMs, onInfo) {
+  return ensureRapfi().then(() => new Promise((resolve, reject) => {
+    const id = ++rapfiRequestId;
+    engineAnalysis = {
+      id, resolve, reject, onInfo, lastInfo: null,
+      timer: setTimeout(() => {
+        engineAnalysis = null;
+        reject(new Error('Rapfi analysis timed out.'));
+      }, 240000)
+    };
+    rapfiFrame.contentWindow.postMessage({
+      type: 'analyze', id: id, size: N,
+      moves: moves.map(m => ({ c: m.c, p: m.p })),
+      budgetMs: budgetMs
+    }, location.origin);
+  }));
 }
 
-function analyzePosition() { openGomocalc(moveLog, false); }
+/* 中止引擎工作（使用者按停止，或落子／重開新局時的靜默中止）。 */
+function abortEngineAnalysis(silent) {
+  if (engineAnalysis) {
+    clearTimeout(engineAnalysis.timer);
+    const rej = engineAnalysis.reject;
+    engineAnalysis = null;
+    if (rej) {
+      const err = new Error('aborted');
+      err.aborted = true;
+      err.silent = !!silent;
+      rej(err);
+    }
+  }
+  if (fullGameRun) { fullGameRun.cancelled = true; fullGameRun.silent = !!silent; }
+  analysisBest = null;
+  if (rapfiFrame) { try { rapfiFrame.contentWindow.postMessage({ type: 'stop' }, location.origin); } catch (e) {} }
+}
 
-function analyzeFullGame() { openGomocalc(moveLog, true); }
+function setAnalysisBusy(busy) {
+  $('analyzePositionBtn').disabled = busy;
+  $('analyzeFullGameBtn').disabled = busy;
+  $('stopAnalysisBtn').hidden = !busy;
+}
+
+function renderAnalysisMetrics(info, moves) {
+  const wrap = $('analysisMetrics');
+  if (!info || info.winrate == null) { wrap.hidden = true; return; }
+  wrap.hidden = false;
+  const stm = (moves ? moves.length : moveLog.length) % 2 === 0 ? B : W;
+  const wrB = stm === B ? info.winrate : 1 - info.winrate;
+  const pctB = Math.round(wrB * 100);
+  $('analysisWrBar').style.width = (wrB * 100).toFixed(1) + '%';
+  $('analysisWrText').textContent = fmtText('analysisWr', { b: pctB, w: 100 - pctB }) +
+    ' · ' + (stm === B ? say('analysisSideB') : say('analysisSideW'));
+  $('analysisStats').textContent = fmtText('analysisStats', {
+    d: info.depth || 0, sd: info.seldepth || 0,
+    n: info.totalnodes || info.nodes || 0,
+    speed: (info.speed || 0).toLocaleString(),
+    t: info.totaltime || 0
+  });
+}
+
+function renderAnalysisLine(info) {
+  const ol = $('analysisLines');
+  if (!info || !info.bestline || !info.bestline.length) { ol.hidden = true; return; }
+  ol.hidden = false;
+  const first = info.bestline[0];
+  const parts = [fmtText('analysisBest', { mv: coordName(first[0], first[1]) })];
+  if (info.eval) parts.push(fmtText('analysisEval', { ev: info.eval }));
+  if (info.winrate != null) parts.push(fmtText('analysisWrLine', { wr: Math.round(info.winrate * 100) + '%' }));
+  const pv = info.bestline.slice(0, 12).map(c => coordName(c[0], c[1])).join(' ');
+  parts.push(fmtText('analysisPV', { pv: pv }));
+  const li = ol.children[0] || ol.appendChild(document.createElement('li'));
+  li.textContent = parts.join(' ');
+}
+
+function analyzePosition() {
+  if (engineAnalysis || (fullGameRun && fullGameRun.running)) return;
+  if (!moveLog.length) {
+    analysisState = { kind: 'empty' };
+    $('analysisMetrics').hidden = true;
+    $('analysisLines').hidden = true;
+    renderAIAnalysis();
+    return;
+  }
+  analysisState = { kind: 'running' };
+  renderAIAnalysis();
+  setAnalysisBusy(true);
+  const moves = moveLog.slice();
+  requestRapfiAnalysis(moves, 4000, info => {
+    renderAnalysisMetrics(info, moves);
+    renderAnalysisLine(info);
+    if (info.bestline && info.bestline.length) {
+      analysisBest = { x: info.bestline[0][0], y: info.bestline[0][1] };
+      draw();
+    }
+  }).then(res => {
+    analysisState = { kind: 'done' };
+    renderAIAnalysis();
+    if (res.info) {
+      renderAnalysisMetrics(res.info, moves);
+      renderAnalysisLine(res.info);
+    }
+    if (res.move) { analysisBest = { x: res.move.x, y: res.move.y }; draw(); }
+    setAnalysisBusy(false);
+  }).catch(err => {
+    if (err && err.aborted) {
+      if (!err.silent) { analysisState = { kind: 'stopped' }; renderAIAnalysis(); }
+    } else {
+      analysisState = { kind: 'error', msg: String(err && err.message || err) };
+      renderAIAnalysis();
+    }
+    setAnalysisBusy(false);
+  });
+}
+
+/* 整局分析：對每個局面以小預算搜尋，畫出黑方勝率曲線（Rapfi 引擎）。 */
+function analyzeFullGame() {
+  if (engineAnalysis || (fullGameRun && fullGameRun.running)) return;
+  if (!moveLog.length) {
+    analysisState = { kind: 'empty' };
+    renderAIAnalysis();
+    return;
+  }
+  const run = { running: true, cancelled: false, silent: false, idx: 0 };
+  fullGameRun = run;
+  const total = moveLog.length + 1;
+  const series = [];
+  analysisState = { kind: 'runningFull', i: 1, n: total };
+  renderAIAnalysis();
+  setAnalysisBusy(true);
+  const step = () => {
+    if (!run.running) return;
+    if (run.cancelled) { finishFullGame(run, series, true); return; }
+    if (run.idx >= total) { finishFullGame(run, series, false); return; }
+    const i = run.idx;
+    analysisState = { kind: 'runningFull', i: i + 1, n: total };
+    renderAIAnalysis();
+    const prefix = moveLog.slice(0, i);
+    const stm = i % 2 === 0 ? B : W;
+    requestRapfiAnalysis(prefix, 350, () => {}).then(res => {
+      if (!run.running) return;
+      const wr = res.info && res.info.winrate != null
+        ? (stm === B ? res.info.winrate : 1 - res.info.winrate)
+        : null;
+      series.push(wr);
+      run.idx++;
+      if (window.Chart && series.length % 4 === 0) renderEngineChart(series);
+      setTimeout(step, 0);
+    }).catch(err => {
+      if (!run.running) return;
+      if (err && err.aborted) { finishFullGame(run, series, true); return; }
+      series.push(null);
+      run.idx++;
+      setTimeout(step, 0);
+    });
+  };
+  setTimeout(step, 0);
+}
+
+function finishFullGame(run, series, stopped) {
+  run.running = false;
+  if (fullGameRun === run) fullGameRun = null;
+  setAnalysisBusy(false);
+  if (!stopped) analysisState = { kind: 'done' };
+  else if (!run.silent) analysisState = { kind: 'stopped' };
+  renderAIAnalysis();
+  if (series.some(v => v != null)) renderEngineChart(series);
+}
+
+function renderEngineChart(series) {
+  if (!window.Chart) return;
+  $('analysisChartWrap').hidden = false;
+  $('analysisChartLabel').textContent = say('analysisGameTitle');
+  if (analysisChartObj) { analysisChartObj.destroy(); analysisChartObj = null; }
+  const data = series.map(v => v == null ? null : +(v * 100).toFixed(1));
+  analysisChartObj = new Chart($('analysisChart').getContext('2d'), chartConfig(series.map((_, i) => i), data));
+}
 
 function copyPosStr() {
-  const s = gomocalcPosStr(moveLog);
-  if (!s) { analysisState = { kind: 'empty', url: '' }; $('aiAnalysisSummary').textContent = say('analysisEmptyBoard'); return; }
-  const done = () => { analysisState = { kind: 'copied', url: '' }; $('aiAnalysisSummary').textContent = say('analysisCopied'); };
+  const s = posStrOf(moveLog);
+  if (!s) { analysisState = { kind: 'empty' }; $('aiAnalysisSummary').textContent = say('analysisEmptyBoard'); return; }
+  const done = () => { analysisState = { kind: 'copied' }; renderAIAnalysis(); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(s).then(done).catch(() => fallbackCopy(s, done));
+  } else fallbackCopy(s, done);
+}
+
+/* 結果畫面的「複製棋譜字串」按鈕。 */
+function copyEndPosStr() {
+  const s = posStrOf(moveLog);
+  if (!s) return;
+  const btn = $('endGomocalcBtn');
+  const prev = say('endCopyPos');
+  const done = () => { btn.textContent = say('analysisCopied'); setTimeout(() => { btn.textContent = prev; }, 1500); };
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(s).then(done).catch(() => fallbackCopy(s, done));
   } else fallbackCopy(s, done);
@@ -2138,9 +2352,14 @@ function fallbackCopy(text, done) {
 }
 
 function clearAnalysis() {
-  analysisState = { kind: 'idle', url: '' };
+  abortEngineAnalysis(true);
+  analysisState = { kind: 'idle' };
   $('aiAnalysisSummary').textContent = say('analysisIdle');
+  $('analysisMetrics').hidden = true;
+  $('analysisLines').hidden = true;
   $('analysisChartWrap').hidden = true;
+  analysisBest = null;
+  draw();
   if (analysisChartObj) { analysisChartObj.destroy(); analysisChartObj = null; }
 }
 
@@ -2178,7 +2397,7 @@ function renderLocalChart(moves, full) {
   const wrap = full ? $('endScoreChartWrap') : $('analysisChartWrap');
   wrap.hidden = false;
   const label = full ? $('endScoreChartLabel') : $('analysisChartLabel');
-  label.textContent = say('analysisGameTitle');
+  label.textContent = say('chartLocalTitle');
   if (full) {
     if (endChartObj) endChartObj.destroy();
     endChartObj = new Chart(cv.getContext('2d'), chartConfig(labels, data));
@@ -2909,6 +3128,13 @@ function chartConfig(labels, data) {
       ctx.lineWidth = 2;
       ctx.stroke();
     }
+    if (analysisBest && phase === 'play' && board[idx(analysisBest.x, analysisBest.y)] === EMPTY) {
+      ctx.beginPath();
+      ctx.arc(pad + analysisBest.x * cell, pad + analysisBest.y * cell, cell * 0.36, 0, 7);
+      ctx.strokeStyle = '#e39b3c';
+      ctx.lineWidth = Math.max(2, cell * 0.09);
+      ctx.stroke();
+    }
     if (hover && canHuman() && phase === 'play' && board[idx(hover[0], hover[1])] === EMPTY) {
       stone(pad + hover[0] * cell, pad + hover[1] * cell, turn, 0.45);
     }
@@ -2948,8 +3174,12 @@ function chartConfig(labels, data) {
   function renderAIAnalysis() {
     const el = $('aiAnalysisSummary');
     if (!el) return;
-    if (analysisState.kind === 'opened') el.textContent = say('analysisOpened') + analysisState.url;
+    if (analysisState.kind === 'running') el.textContent = say('analysisRunning');
+    else if (analysisState.kind === 'runningFull') el.textContent = fmtText('analysisRunningFull', { i: analysisState.i, n: analysisState.n });
+    else if (analysisState.kind === 'done') el.textContent = say('analysisDone');
     else if (analysisState.kind === 'copied') el.textContent = say('analysisCopied');
+    else if (analysisState.kind === 'stopped') el.textContent = say('analysisStopped');
+    else if (analysisState.kind === 'error') el.textContent = fmtText('analysisError', { msg: analysisState.msg || '' });
     else if (analysisState.kind === 'empty') el.textContent = say('analysisEmptyBoard');
     else el.textContent = say('analysisIdle');
   }
@@ -2982,7 +3212,8 @@ function chartConfig(labels, data) {
   $('homeBtn').onclick = returnHome;
   $('stableSwitchBtn').onclick = function () { location.href = 'index.html'; };
   $('endHomeBtn').onclick = returnHome;
-  $('endGomocalcBtn').onclick = () => { window.open(gomocalcUrl(moveLog), '_blank', 'noopener'); };
+  $('endGomocalcBtn').onclick = copyEndPosStr;
+  $('stopAnalysisBtn').onclick = () => { abortEngineAnalysis(false); };
   $('endNewGameBtn').onclick = init;
   $('gameLeaderboardBtn').onclick = openGameLeaderboard;
   $('closeGameLeaderboard').onclick = closeGameLeaderboard;

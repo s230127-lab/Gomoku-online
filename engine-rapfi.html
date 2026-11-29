@@ -16,18 +16,32 @@
   'use strict';
 
   /* Rapfi WASM engine bridge — mirrors weiqi_online's leela-engine.html pattern.
-   * The engine itself lives in models/rapfi/ (installed by the install-models
-   * workflow from brianhliou/rapfi-wasm v0.1.0: single-threaded SIMD128 WASM,
-   * rapfi.data holds the networks). Protocol: Gomocup (piskvork).
+   * The engine lives in models/rapfi/ (installed by the install-models workflow
+   * from brianhliou/rapfi-wasm v0.1.0: single-threaded SIMD128 WASM, rapfi.data
+   * holds the networks). Protocol: Gomocup (piskvork), driven through the glue's
+   * command queue and gomocupLoopOnce pump. Coordinates are 0-based, x from the
+   * left, y from the top — the same space the game page uses, so moves are passed
+   * through unchanged. The glue is patched by the install-models workflow so that
+   * sendCommand only QUEUES a command and pumpOnce() processes exactly one queued
+   * command; batching a whole request before pumping avoids the engine's
+   * sticky-EOF shutdown (the engine serves one search per pumped batch otherwise).
+   * Board commands are sent as one line: "BOARD x,y,c x,y,c ... DONE" (3-field
+   * stones are required by this build; BEGIN is used for an empty board).
    * Messages from the parent page:
-   *   {type:'move', id, size, color, moves:[{c,p}...]}  p = y*size+x, y=0 top row
-   *   {type:'stop'}
+   *   {type:'move', id, size, color, moves:[{c,p}...]}        p = y*size+x, y=0 top row
+   *   {type:'analyze', id, size, moves:[{c,p}...], budgetMs}  streaming analysis request
+   *   {type:'stop'}                                           kill + respawn worker
    * Messages to the parent page:
    *   {type:'status', message} | {type:'ready'} | {type:'error', message}
    *   {type:'move', id, move:{x,y}|null} | {type:'moveError', id, message}
+   *   {type:'analysisInfo', id, info}    info = {pvIdx,numpv,depth,seldepth,nodes,
+   *     totalnodes,totaltime,speed,eval,winrate,bestline:[[x,y]...]}
+   *   {type:'analysisResult', id, move:{x,y}|null, info}
+   *   {type:'analysisError', id, message}
    */
 
   var ENGINE_TIMEOUT_TURN = 3000;   // Lv 6 thinking budget per move (ms)
+  var ANALYSIS_TIMEOUT_TURN = 4000; // default per-position analysis budget (ms)
 
   function notify(type, data) {
     try { parent.postMessage(Object.assign({ type: type }, data || {}), location.origin); }
@@ -40,8 +54,8 @@
   }
 
   var worker = null;
-  var pending = null;      // {id, resolve, timer}
-  var seq = 0;
+  var pending = null;      // {id, kind:'move'|'analysis', size, timer, lastInfo, lastSent}
+  var startedSize = 0;     // START already issued for this board size
 
   function engineJsUrl() {
     return new URL('models/rapfi/rapfi-single-simd128.js', document.baseURI).href;
@@ -50,10 +64,22 @@
   function workerSrc() {
     return [
       'var ENGINE_JS = ' + JSON.stringify(engineJsUrl()) + ';',
-      'var TIMEOUT_TURN = ' + ENGINE_TIMEOUT_TURN + ';',
       'var engine = null;',
+      'var queuedBatches = [];',
       'function out(line){ postMessage({kind:"stdout", line:String(line)}); }',
       'function status(msg){ postMessage({kind:"status", message:msg}); }',
+      'function runBatch(cmds){',
+      '  for (var i = 0; i < cmds.length; i++) engine.sendCommand(cmds[i]);',
+      '  var pump = engine.pumpOnce || engine._gomocupLoopOnce;',
+      '  for (var j = 0; j < cmds.length; j++) pump();',
+      '}',
+      'function flush(){',
+      '  while (queuedBatches.length) {',
+      '    var b = queuedBatches.shift();',
+      '    try { runBatch(b); postMessage({kind:"batchDone"}); }',
+      '    catch (err) { postMessage({kind:"fatal", message:String(err && err.message || err)}); return; }',
+      '  }',
+      '}',
       'self.onmessage = function(ev){',
       '  var data = ev.data || {};',
       '  if (data.type === "run") {',
@@ -63,12 +89,15 @@
       '      Rapfi({',
       '        locateFile: function(f){ return ENGINE_JS.replace(/rapfi-single-simd128\\.js$/, f); },',
       '        onReceiveStdout: function(line){ out(line); }',
-      '      }).then(function(e){ engine = e; status("ready"); postMessage({kind:"engineReady"}); });',
+      '      }).then(function(e){ engine = e; status("ready"); postMessage({kind:"engineReady"}); flush(); });',
       '    } catch (err) { postMessage({kind:"fatal", message:String(err && err.message || err)}); }',
       '    return;',
       '  }',
-      '  if (data.type === "command" && engine) {',
-      '    try { engine.sendCommand(data.cmd); } catch (err) { postMessage({kind:"fatal", message:String(err && err.message || err)}); }',
+      '  if (data.type === "commandBatch") {',
+      '    if (!engine) { queuedBatches.push(data.cmds || []); return; }',
+      '    try { runBatch(data.cmds || []); postMessage({kind:"batchDone"}); }',
+      '    catch (err) { postMessage({kind:"fatal", message:String(err && err.message || err)}); }',
+      '    return;',
       '  }',
       '};'
     ].join('\n');
@@ -79,7 +108,16 @@
     worker = new Worker(URL.createObjectURL(new Blob([workerSrc()], { type: 'text/javascript' })));
     worker.onmessage = onWorkerMessage;
     worker.onerror = function (e) { fail('Rapfi worker error: ' + (e.message || 'unknown')); };
+    startedSize = 0;
     worker.postMessage({ type: 'run' });
+  }
+
+  function failPending(message) {
+    if (!pending) { fail(message); return; }
+    clearTimeout(pending.timer);
+    var p = pending; pending = null;
+    if (p.kind === 'analysis') notify('analysisError', { id: p.id, message: message });
+    else notify('moveError', { id: p.id, message: message });
   }
 
   function onWorkerMessage(ev) {
@@ -89,100 +127,137 @@
         ? 'Loading Rapfi engine…' : 'Preparing Rapfi…' });
       return;
     }
-    if (data.kind === 'engineReady') {
-      notify('ready');
-      return;
-    }
-    if (data.kind === 'fatal') {
-      if (pending) {
-        clearTimeout(pending.timer);
-        var p = pending; pending = null;
-        notify('moveError', { id: p.id, message: data.message });
-      } else {
-        fail(data.message);
-      }
-      return;
-    }
-    if (data.kind === 'stdout') {
-      handleStdout(data.line);
-      return;
-    }
+    if (data.kind === 'engineReady') { notify('ready'); return; }
+    if (data.kind === 'fatal') { failPending(data.message); return; }
+    if (data.kind === 'stdout') { handleStdout(data.line); return; }
+    /* batchDone: resolution happens through stdout lines */
   }
 
   function handleStdout(raw) {
-    var lines = String(raw == null ? '' : raw).split(/\r?\n/);
-    for (var i = 0; i < lines.length; i++) {
-      var line = lines[i].trim();
+    var linesArr = String(raw == null ? '' : raw).split(/\r?\n/);
+    for (var i = 0; i < linesArr.length; i++) {
+      var line = linesArr[i].trim();
       if (!line || !pending) continue;
       var m = /^(\d+)\s*,\s*(\d+)\s*$/.exec(line);
       if (m) {
-        var x = Number(m[1]) - 1, y = Number(m[2]) - 1;
+        /* final move of the search — 0-based, same coordinate space as the board */
+        var x = Number(m[1]), y = Number(m[2]);
+        var ok = x >= 0 && y >= 0 && x < pending.size && y < pending.size;
         clearTimeout(pending.timer);
         var p = pending; pending = null;
-        if (x < 0 || y < 0) notify('move', { id: p.id, move: null });
-        else notify('move', { id: p.id, move: { x: x, y: y } });
+        var move = ok ? { x: x, y: y } : null;
+        if (p.kind === 'analysis') notify('analysisResult', { id: p.id, move: move, info: p.lastInfo });
+        else notify('move', { id: p.id, move: move });
         return;
       }
       if (/^ERROR/i.test(line)) {
         clearTimeout(pending.timer);
         var q = pending; pending = null;
-        notify('moveError', { id: q.id, message: line });
+        if (q.kind === 'analysis') notify('analysisError', { id: q.id, message: line });
+        else notify('moveError', { id: q.id, message: line });
         return;
       }
+      if (pending.kind === 'analysis') parseAnalysisLine(line);
     }
   }
 
-  function p0(p, size) {
-    // parent coordinates: p = y*size + x with y=0 top row, 0-based
-    return { x: p % size, y: Math.floor(p / size) };
+  function parseAnalysisLine(line) {
+    var p = pending;
+    var sp0 = line.indexOf(' ');
+    if (sp0 === -1) return;
+    var head = line.substring(0, sp0);
+    var tail = line.substring(sp0 + 1);
+    if (head !== 'INFO') return;
+    var sp = tail.indexOf(' ');
+    var key = sp === -1 ? tail : tail.substring(0, sp);
+    var val = sp === -1 ? '' : tail.substring(sp + 1);
+    var info = p.lastInfo || (p.lastInfo = {});
+    if (key === 'PV') {
+      if (val === 'DONE') { sendAnalysisInfo(p, true); return; }
+      info.pvIdx = parseInt(val, 10) || 0;
+      info.depth = 0; info.seldepth = 0; info.nodes = 0;
+      info.eval = ''; info.winrate = null; info.bestline = null;
+    } else if (key === 'NUMPV') { info.numpv = parseInt(val, 10) || 0; }
+    else if (key === 'DEPTH') { info.depth = parseInt(val, 10) || 0; }
+    else if (key === 'SELDEPTH') { info.seldepth = parseInt(val, 10) || 0; }
+    else if (key === 'NODES') { info.nodes = parseInt(val, 10) || 0; }
+    else if (key === 'TOTALNODES') { info.totalnodes = parseInt(val, 10) || 0; }
+    else if (key === 'TOTALTIME') { info.totaltime = parseInt(val, 10) || 0; }
+    else if (key === 'SPEED') { info.speed = parseInt(val, 10) || 0; }
+    else if (key === 'EVAL') { info.eval = val; }
+    else if (key === 'WINRATE') {
+      var f = parseFloat(val);
+      if (!isNaN(f)) info.winrate = f;
+    } else if (key === 'BESTLINE') {
+      var pts = (val.match(/\d+\s*,\s*\d+/g) || []).map(function (s) {
+        var c = s.split(',');
+        return [parseInt(c[0], 10), parseInt(c[1], 10)];
+      });
+      if (pts.length) info.bestline = pts;
+    }
+    sendAnalysisInfo(p, false);
   }
 
-  function commandList(size, moves) {
-    var cmds = [
-      'START ' + size,
-      'INFO rule 0',                 // freestyle gomoku (no forbidden moves)
-      'INFO timeout_turn ' + ENGINE_TIMEOUT_TURN,
-      'INFO timeout_match 900000'
-    ];
-    if (!moves.length) {
-      cmds.push('BEGIN');            // engine plays the first move on an empty board
-      return cmds;
-    }
-    cmds.push('BOARD');
-    for (var i = 0; i < moves.length; i++) {
-      var c = p0(moves[i].p, size);
-      cmds.push((c.x + 1) + ',' + (c.y + 1));
-    }
-    cmds.push('DONE');
+  function sendAnalysisInfo(p, force) {
+    if (!p.lastInfo) return;
+    var now = Date.now();
+    if (!force && now - (p.lastSent || 0) < 250) return;
+    p.lastSent = now;
+    notify('analysisInfo', { id: p.id, info: JSON.parse(JSON.stringify(p.lastInfo)) });
+  }
+
+  function setupCommands(size, budgetMs) {
+    var cmds = [];
+    if (startedSize !== size) { cmds.push('START ' + size); startedSize = size; }
+    cmds.push('INFO rule 0');
+    cmds.push('INFO SHOW_DETAIL 2');
+    cmds.push('INFO timeout_turn ' + budgetMs);
+    cmds.push('INFO timeout_match 900000');
     return cmds;
   }
 
-  function handleMove(request) {
-    if (!worker) { notify('moveError', { id: request.id, message: 'Rapfi worker is not running.' }); return; }
+  function boardCommand(size, moves) {
+    if (!moves || !moves.length) return 'BEGIN';
+    var s = 'BOARD';
+    for (var i = 0; i < moves.length; i++) {
+      var x = moves[i].p % size, y = Math.floor(moves[i].p / size);
+      s += ' ' + x + ',' + y + ',' + moves[i].c;
+    }
+    return s + ' DONE';
+  }
+
+  function startRequest(kind, request, budgetMs, timeoutMs, errorType) {
+    if (!worker) { notify(errorType, { id: request.id, message: 'Rapfi worker is not running.' }); return; }
     var id = request.id;
-    var cmds = commandList(request.size || 15, request.moves || []);
+    var size = request.size || 15;
+    var cmds = setupCommands(size, budgetMs);
+    cmds.push(boardCommand(size, request.moves || []));
     pending = {
-      id: id,
+      id: id, kind: kind, size: size, lastInfo: null, lastSent: 0,
       timer: setTimeout(function () {
         pending = null;
-        notify('moveError', { id: id, message: 'Rapfi command timed out.' });
-      }, 150000)
+        notify(errorType, { id: id, message: 'Rapfi ' + kind + ' request timed out.' });
+      }, timeoutMs)
     };
-    // The worker executes sendCommand synchronously (the search blocks inside),
-    // so commands are queued through the worker event loop in order.
-    var chain = Promise.resolve();
-    cmds.forEach(function (cmd) {
-      chain = chain.then(function () { worker.postMessage({ type: 'command', cmd: cmd }); });
-    });
+    worker.postMessage({ type: 'commandBatch', cmds: cmds });
+  }
+
+  function handleMove(request) {
+    startRequest('move', request, ENGINE_TIMEOUT_TURN, 150000, 'moveError');
+  }
+
+  function handleAnalyze(request) {
+    startRequest('analysis', request, request.budgetMs || ANALYSIS_TIMEOUT_TURN, 240000, 'analysisError');
   }
 
   window.addEventListener('message', function (event) {
     if (event.source !== parent) return;
     var data = event.data || {};
     if (data.type === 'move') handleMove(data);
+    else if (data.type === 'analyze') handleAnalyze(data);
     else if (data.type === 'stop') {
       if (pending) { clearTimeout(pending.timer); pending = null; }
-      spawnWorker();               // terminate the thinking worker and respawn
+      spawnWorker();               /* terminate the thinking worker and respawn */
     }
   });
 
