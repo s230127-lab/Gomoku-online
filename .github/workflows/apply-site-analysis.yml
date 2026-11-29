@@ -1036,7 +1036,8 @@ jobs:
 
           # ---------------- install-models.yml: add glue patch step ----------------
 
-          YML = load('install-models.yml')
+          YML_PATH = os.path.join('.github', 'workflows', 'install-models.yml')
+          YML = load(YML_PATH)
           YML_OLD = '''          cd models/rapfi
                     grep -v '  SHA256SUMS$' SHA256SUMS | sha256sum -c -
                     ls -la
@@ -1064,7 +1065,7 @@ jobs:
           cnt = YML.count(YML_OLD)
           if cnt != 1:
               sys.exit(f'FATAL install-models.yml: anchor count={cnt}')
-          n5 = save('install-models.yml', YML.replace(YML_OLD, YML_NEW))
+          n5 = save(YML_PATH, YML.replace(YML_OLD, YML_NEW))
           print(f'install-models.yml -> {n5} bytes')
 
           # ---------------- sanity checks ----------------
