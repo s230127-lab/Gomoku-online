@@ -8,7 +8,7 @@
 | 引擎 | 等級 | 檔案 | 來源 | 大小 |
 | --- | --- | --- | --- | --- |
 | Katagomo | Lv 5 | `models/katagomo.onnx` | [hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo) release `gomoku20261004`（`katagomo_b24c256h8tflrs.onnx`） | ~88 MB |
-| Rapafi | Lv 6 | `models/rapfi/rapfi-single-simd128.js` `.wasm` `.data` | [brianhliou/rapfi-wasm](https://github.com/brianhliou/rapfi-wasm) release `v0.1.0`（Rapfi `1387d113` 單線程 SIMD128 瀏覽器構建） | ~41 MB |
+| Rapfi | Lv 6 | `models/rapfi/rapfi-single-simd128.js` `.wasm` `.data` | [brianhliou/rapfi-wasm](https://github.com/brianhliou/rapfi-wasm) release `v0.1.0`（Rapfi `1387d113` 單線程 SIMD128 瀏覽器構建） | ~41 MB |
 
 - `katagomo.onnx` 輸入 `input_spatial [1,22,15,15]` + `input_global [1,39]`，
   輸出 `out_policy [1,4,226]` 與 `out_value [1,3]`，編碼語義對應 KataGomo
