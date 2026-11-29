@@ -2,7 +2,7 @@
 
 以繁體中文為預設界面的瀏覽器五子棋遊戲，可切換為英文。可在電腦、平板和手機上游玩，支援人機對弈、同機雙人對弈，以及面對面對弈。介面與架構採用同系列圍棋專案 [weiqi_online](https://github.com/s230127-lab/weiqi_online) 的設計：歡迎頁、規則確認頁、新手導覽、對局狀態列、面對面模式與勝利動畫均與該專案一致。
 
-![board](https://img.shields.io/badge/board-15%C3%9715-c2571b) ![engines](https://img.shields.io/badge/AI-Katagomo%20Lv5%20%2B%20Rapafi%20Lv6-7a3cf0)
+![board](https://img.shields.io/badge/board-15%C3%9715-c2571b) ![engines](https://img.shields.io/badge/AI-Katagomo%20Lv5%20%2B%20Rapfi%20Lv6-7a3cf0)
 
 ## 功能
 
@@ -11,7 +11,7 @@
 - **六級電腦**：
   - Lv 1–4：內建啟發式搜尋與蒙地卡羅模擬（700／2800 次模擬）。
   - **Lv 5 · Katagomo 模型**（難度等級 5）：KataGomo（[hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo)，KataGo 式 AlphaZero 架構）匯出的 ONNX 模型，透過 onnxruntime-web 在瀏覽器內推理，首次使用時下載。
-  - **Lv 6 · Rapafi 引擎**（難度等級 6）：Rapfi（[dhbloo/rapfi](https://github.com/dhbloo/rapfi)）的瀏覽器 WASM 構建（[brianhliou/rapfi-wasm](https://github.com/brianhliou/rapfi-wasm) v0.1.0），以 Gomocup 協議在隱藏 iframe 的 Worker 內搜尋，首次使用時載入。
+  - **Lv 6 · Rapfi 引擎**（難度等級 6）：Rapfi（[dhbloo/rapfi](https://github.com/dhbloo/rapfi)）的瀏覽器 WASM 構建（[brianhliou/rapfi-wasm](https://github.com/brianhliou/rapfi-wasm) v0.1.0），以 Gomocup 協議在隱藏 iframe 的 Worker 內搜尋，首次使用時載入。
 - **棋局分析（Gomocalc）**：按「分析目前局面」或「整局棋譜分析」，即在新分頁開啟 Gomoku Calculator（原 [gomocalc.github.io](https://gomocalc.github.io)，現已遷移至 [gomocalc.com](https://gomocalc.com)）並自動帶入目前棋局，查看勝率、最佳著手與主要變化；亦可直接複製 Gomocalc 格式棋譜（如 `h8i9j10`）到該站貼上分析。頁面另附本機快速形勢走勢圖。
 - **Google 登入與 Firebase 排行榜**：總戰績榜（勝 3 分、和 1 分）與各等級最快取勝時間榜。未設定 Firebase 或未登入時，對弈功能完全不受影響。
 - **新手引導、計時、自動開新局、勝利彩帶**等細節。
@@ -33,7 +33,7 @@
 | Lv 3 | 內建 | 候選點蒙地卡羅模擬（700 次）。 |
 | Lv 4 | 內建 | 更多候選點、更多模擬（2800 次），思考最久的內建等級。 |
 | **Lv 5** | **Katagomo**（難度 5） | Katagomo b24c256 ONNX 模型（88 MB），單次策略推理 + 快速模型價值頭重排，開局帶少量隨機。 |
-| **Lv 6** | **Rapafi**（難度 6） | Rapfi WASM 引擎完整搜尋，每手 3 秒預算，透過 Gomocup 協議溝通。 |
+| **Lv 6** | **Rapfi**（難度 6） | Rapfi WASM 引擎完整搜尋，每手 3 秒預算，透過 Gomocup 協議溝通。 |
 
 Katagomo 模型的張量編碼語義對應 KataGomo（Gom2024 分支）`NNInputs::fillRowV101`：空間 22 通道（棋盤、當前方、對方、禁手點、VCF 勝點）＋ 全局 39 通道（無禁手規則標記），值頭輸出「當前方勝／對方勝／無結果」。以上語義已用真實模型做過實測驗證（四連必勝點、擋四點、值頭視角）。
 
@@ -58,7 +58,7 @@ Katagomo 模型的張量編碼語義對應 KataGomo（Gom2024 分支）`NNInputs
 ├── models/
 │   ├── README.md       # 模型檔案說明（由工作流安裝）
 │   ├── katagomo.onnx   # Lv 5 Katagomo 模型（工作流下載）
-│   └── rapfi/          # Lv 6 Rapafi 構建（工作流下載）
+│   └── rapfi/          # Lv 6 Rapfi 構建（工作流下載）
 └── .github/workflows/
     ├── validate-game.yml    # 內嵌 JavaScript 語法檢查
     └── install-models.yml   # 下載並提交 AI 引擎模型
