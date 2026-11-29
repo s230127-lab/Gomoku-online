@@ -25,12 +25,15 @@ jobs:
           import re
           from pathlib import Path
 
-          html = Path("index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script([^>]*)>(.*?)</script>", html, flags=re.I | re.S)
-          inline = [body for attrs, body in scripts if "src=" not in attrs.lower() and body.strip()]
-          if len(inline) != 1:
-              raise SystemExit(f"index.html: expected one inline script, found {len(inline)}")
-          Path("/tmp/gomoku-inline.js").write_text(inline[0], encoding="utf-8")
-          print("Extracted inline JavaScript from index.html.")
+          for filename in ("index.html", "beta.html"):
+              html = Path(filename).read_text(encoding="utf-8")
+              scripts = re.findall(r"<script([^>]*)>(.*?)</script>", html, flags=re.I | re.S)
+              inline = [body for attrs, body in scripts if "src=" not in attrs.lower() and body.strip()]
+              if len(inline) != 1:
+                  raise SystemExit(f"{filename}: expected one inline script, found {len(inline)}")
+              output = Path("/tmp") / (filename.replace(".html", "-inline.js"))
+              output.write_text(inline[0], encoding="utf-8")
+              print(f"Extracted inline JavaScript from {filename}.")
+              import subprocess
+              subprocess.run(["node", "--check", str(output)], check=True)
           PY
-          node --check /tmp/gomoku-inline.js
