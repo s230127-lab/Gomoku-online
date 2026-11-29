@@ -66,8 +66,8 @@ jobs:
           from pathlib import Path
           path = Path('models/rapfi/rapfi-single-simd128.js')
           source = path.read_text(encoding='utf-8')
-          old = 'Module.sendCommand=function(m){a.push(m+"\\n");k()}'
-          new = 'Module.sendCommand=function(m){a.push(m+"\\\\n")};Module.pumpOnce=k'
+          old = r'Module.sendCommand=function(m){a.push(m+"\n");k()}'
+          new = r'Module.sendCommand=function(m){a.push(m+"\n")};Module.pumpOnce=k'
           if old in source:
               if source.count(old) != 1:
                   raise SystemExit('Rapfi glue patch anchor is not unique')
