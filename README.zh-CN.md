@@ -1,10 +1,10 @@
 # 五子棋在线 Gomoku Online
 
-以繁体中文为默认界面的浏览器五子棋游戏，可切换为英文。可在电脑、平板和手机上游玩，支持人机对弈、同机双人对弈，以及面对面对弈。架构与玩法组织对标同系列围棋项目 [weiqi_online](https://github.com/s230127-lab/weiqi_online)。
+以繁体中文为默认界面的浏览器五子棋游戏，可切换为英文。可在电脑、平板和手机上游玩，支持人机对弈、同机双人对弈，以及面对面对弈。界面与架构采用同系列围棋项目 [weiqi_online](https://github.com/s230127-lab/weiqi_online) 的设计：欢迎页、规则确认页、新手引导、对局状态栏、面对面模式与胜利动画均与该项目一致。
 
 ## 功能
 
-- **15×15 棋盘，无禁手规则**：黑先白后，先在横、竖或斜线连成五子者胜。
+- **9／13／15 路棋盘（默认 15×15），无禁手规则**：黑先白后，先在横、竖或斜线连成五子者胜。Lv 5 Katagomo 模型仅支持 15×15，选择其他棋盘时自动改用 Lv 4。
 - **三种对弈模式**：人机对弈、双人对弈、面对面对弈。
 - **六级电脑**：
   - Lv 1–4：内建启发式搜索与蒙特卡洛模拟（700／2800 次模拟）。
@@ -45,13 +45,12 @@ Katagomo 模型的张量编码语义对应 KataGomo（Gom2024 分支）`NNInputs
 
 1. 把整个项目推送到 GitHub 仓库，在仓库 Settings → Pages 选择从 `main` 分支部署。
 2. 首次推送后，手动触发（或由工作流自动运行）**Install AI engine models** 工作流；它会把 Katagomo ONNX 模型与 Rapfi WASM 构建下载到 `models/` 并提交。模型安装完成前，Lv 5／Lv 6 会在首次使用时尝试下载，失败则自动退回 Lv 4。
-3. **Firebase（可选）**：创建 Firebase 项目，启用 Google 登录与 Firestore，然后把配置填入 `index.html`（与 `beta.html`）顶部的 `FIREBASE_CONFIG`，并部署 `firestore.rules`。未填写时登录与排行榜自动停用，游戏正常运行。
+3. **Firebase（可选）**：创建 Firebase 项目，启用 Google 登录与 Firestore，然后把配置填入 `index.html`顶部的 `FIREBASE_CONFIG`，并部署 `firestore.rules`。未填写时登录与排行榜自动停用，游戏正常运行。
 
 ### 项目结构
 
 ```
 ├── index.html          # 主游戏（单文件应用：棋盘、AI、Gomocalc 分析、Firebase）
-├── beta.html           # Beta 界面预览（引擎与功能与正式版相同，样式重新设计）
 ├── engine-rapfi.html   # Rapfi WASM 引擎桥接页（隐藏 iframe + Worker）
 ├── firestore.rules     # Firestore 安全规则（排行榜）
 ├── models/
@@ -76,7 +75,7 @@ python3 -m http.server 8000
 
 ## 致谢与许可
 
-- 架构对标 [weiqi_online](https://github.com/s230127-lab/weiqi_online)。
+- 界面与架构对标 [weiqi_online](https://github.com/s230127-lab/weiqi_online)。
 - [KataGomo](https://github.com/hzyhhzy/KataGomo)（Katagomo 模型，见 `KATAGOMO_LICENSE.txt`）。
 - [Rapfi](https://github.com/dhbloo/rapfi) 引擎及其浏览器构建 [rapfi-wasm](https://github.com/brianhliou/rapfi-wasm)（GPL-3.0，见 `RAPFI_LICENSE.txt`；网络文件 CC0）。
 - [Gomoku Calculator (Gomocalc)](https://gomocalc.com/)（原 gomocalc.github.io）线上棋局分析。

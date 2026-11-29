@@ -1,10 +1,10 @@
 # Gomoku Online
 
-A browser-based Gomoku (five-in-a-row) game with Traditional Chinese as the default interface, switchable to English. Playable on desktop, tablet and mobile against the computer, with two-player and face-to-face modes. The architecture and feature layout mirror the companion Go project [weiqi_online](https://github.com/s230127-lab/weiqi_online).
+A browser-based Gomoku (five-in-a-row) game with Traditional Chinese as the default interface, switchable to English. Playable on desktop, tablet and mobile against the computer, with two-player and face-to-face modes. The interface and architecture mirror the companion Go project [weiqi_online](https://github.com/s230127-lab/weiqi_online): the welcome page, rules confirmation, first-play guide, game status bar, face-to-face mode and win animation all match that project.
 
 ## Features
 
-- **15×15 board, free-style rules**: Black moves first; the first player to make a row of five (horizontally, vertically or diagonally) wins.
+- **9×9 / 13×13 / 15×15 boards (15×15 default), free-style rules**: Black moves first; five or more in a row (horizontally, vertically or diagonally) wins. The Lv 5 Katagomo model serves 15×15 only; other board sizes fall back to Lv 4.
 - **Three game modes**: human vs computer, two players on one device, and face-to-face play.
 - **Six computer levels**:
   - Lv 1–4: built-in heuristic search and Monte-Carlo playouts (700 / 2800 playouts).
@@ -45,19 +45,18 @@ The Katagomo tensor encoding follows KataGomo (branch Gom2024) `NNInputs::fillRo
 
 1. Push the whole project to a GitHub repository, then in Settings → Pages deploy from the `main` branch.
 2. After the first push, run the **Install AI engine models** workflow (or let it run automatically); it downloads the Katagomo ONNX model and the Rapfi WASM build into `models/` and commits them. Until then, Lv 5 / Lv 6 attempt the download on first use and fall back to Lv 4 on failure.
-3. **Firebase (optional)**: create a Firebase project, enable Google sign-in and Firestore, fill `FIREBASE_CONFIG` at the top of `index.html` (and `beta.html`), and deploy `firestore.rules`. If left unfilled, sign-in and the leaderboard stay disabled and the game works normally.
+3. **Firebase (optional)**: create a Firebase project, enable Google sign-in and Firestore, fill `FIREBASE_CONFIG` at the top of `index.html`, and deploy `firestore.rules`. If left unfilled, sign-in and the leaderboard stay disabled and the game works normally.
 
 ### Project structure
 
 ```
 ├── index.html          # Main game (single-file app: board, AI, Gomocalc analysis, Firebase)
-├── beta.html           # Beta UI preview (same engine and features, redesigned styling)
 ├── engine-rapfi.html   # Rapfi WASM engine bridge (hidden iframe + Worker)
 ├── firestore.rules     # Firestore security rules (leaderboard)
 ├── models/
 │   ├── README.md       # Model file notes (installed by the workflow)
 │   ├── katagomo.onnx   # Lv 5 Katagomo model (downloaded by the workflow)
-│   └── rapfi/          # Lv 6 Rapfi build (downloaded by the workflow)
+│   └── rapfi/          # Lv 6 Rapafi build (downloaded by the workflow)
 └── .github/workflows/
     ├── validate-game.yml    # Inline JavaScript syntax check
     └── install-models.yml   # Download and commit AI engine models
@@ -76,7 +75,7 @@ python3 -m http.server 8000
 
 ## Credits and licences
 
-- Architecture mirrors [weiqi_online](https://github.com/s230127-lab/weiqi_online).
+- Interface and architecture mirror [weiqi_online](https://github.com/s230127-lab/weiqi_online).
 - [KataGomo](https://github.com/hzyhhzy/KataGomo) (Katagomo model, see `KATAGOMO_LICENSE.txt`).
 - The [Rapfi](https://github.com/dhbloo/rapfi) engine and its browser build [rapfi-wasm](https://github.com/brianhliou/rapfi-wasm) (GPL-3.0, see `RAPFI_LICENSE.txt`; network files CC0).
 - [Gomoku Calculator (Gomocalc)](https://gomocalc.com/) (originally gomocalc.github.io) for online position analysis.

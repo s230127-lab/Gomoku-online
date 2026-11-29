@@ -1,12 +1,12 @@
 # 五子棋線上 Gomoku Online
 
-以繁體中文為預設界面的瀏覽器五子棋遊戲，可切換為英文。可在電腦、平板和手機上游玩，支援人機對弈、同機雙人對弈，以及面對面對弈。架構與玩法組織對標同系列圍棋專案 [weiqi_online](https://github.com/s230127-lab/weiqi_online)。
+以繁體中文為預設界面的瀏覽器五子棋遊戲，可切換為英文。可在電腦、平板和手機上游玩，支援人機對弈、同機雙人對弈，以及面對面對弈。介面與架構採用同系列圍棋專案 [weiqi_online](https://github.com/s230127-lab/weiqi_online) 的設計：歡迎頁、規則確認頁、新手導覽、對局狀態列、面對面模式與勝利動畫均與該專案一致。
 
 ![board](https://img.shields.io/badge/board-15%C3%9715-c2571b) ![engines](https://img.shields.io/badge/AI-Katagomo%20Lv5%20%2B%20Rapafi%20Lv6-7a3cf0)
 
 ## 功能
 
-- **15×15 棋盤，無禁手規則**：黑先白後，先在橫、豎或斜線連成五子者勝。
+- **9／13／15 路棋盤（預設 15×15），無禁手規則**：黑先白後，先在橫、豎或斜線連成五子者勝。Lv 5 Katagomo 模型僅支援 15×15，選擇其他棋盤時自動改用 Lv 4。
 - **三種對弈模式**：人機對弈、雙人對弈、面對面對弈。
 - **六級電腦**：
   - Lv 1–4：內建啟發式搜尋與蒙地卡羅模擬（700／2800 次模擬）。
@@ -47,13 +47,12 @@ Katagomo 模型的張量編碼語義對應 KataGomo（Gom2024 分支）`NNInputs
 
 1. 把整個專案推送到 GitHub 倉庫，在倉庫 Settings → Pages 選擇從 `main` 分支部署。
 2. 首次推送後，手動觸發（或由工作流自動運行）**Install AI engine models** 工作流；它會把 Katagomo ONNX 模型與 Rapfi WASM 構建下載到 `models/` 並提交。模型安裝完成前，Lv 5／Lv 6 會在首次使用時嘗試下載，失敗則自動退回 Lv 4。
-3. **Firebase（可選）**：建立 Firebase 專案，啟用 Google 登入與 Firestore，然後把設定填入 `index.html`（與 `beta.html`）頂部的 `FIREBASE_CONFIG`，並部署 `firestore.rules`。未填寫時登入與排行榜自動停用，遊戲正常運行。
+3. **Firebase（可選）**：建立 Firebase 專案，啟用 Google 登入與 Firestore，然後把設定填入 `index.html`頂部的 `FIREBASE_CONFIG`，並部署 `firestore.rules`。未填寫時登入與排行榜自動停用，遊戲正常運行。
 
 ### 專案結構
 
 ```
 ├── index.html          # 主遊戲（單檔應用：棋盤、AI、Gomocalc 分析、Firebase）
-├── beta.html           # Beta 介面預覽（引擎與功能與正式版相同，樣式重新設計）
 ├── engine-rapfi.html   # Rapfi WASM 引擎橋接頁（隱藏 iframe + Worker）
 ├── firestore.rules     # Firestore 安全規則（排行榜）
 ├── models/
@@ -78,7 +77,7 @@ python3 -m http.server 8000
 
 ## 致謝與許可
 
-- 架構對標 [weiqi_online](https://github.com/s230127-lab/weiqi_online)。
+- 介面與架構對標 [weiqi_online](https://github.com/s230127-lab/weiqi_online)。
 - [KataGomo](https://github.com/hzyhhzy/KataGomo)（Katagomo 模型，見 `KATAGOMO_LICENSE.txt`）。
 - [Rapfi](https://github.com/dhbloo/rapfi) 引擎及其瀏覽器構建 [rapfi-wasm](https://github.com/brianhliou/rapfi-wasm)（GPL-3.0，見 `RAPFI_LICENSE.txt`；網絡檔案 CC0）。
 - [Gomoku Calculator (Gomocalc)](https://gomocalc.com/)（原 gomocalc.github.io）線上棋局分析。
