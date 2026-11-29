@@ -1,0 +1,89 @@
+name: Install AI engine models
+
+# Downloads the two locked AI engines into models/ so they are served
+# same-origin from GitHub Pages (release assets on github.com are not
+# CORS-enabled, so the browser cannot fetch them cross-origin directly):
+#  - Lv 5  Katagomo: katagomo_b24c256h8tflrs.onnx (~88 MB) from
+#          hzyhhzy/KataGomo release gomoku20261004  -> models/katagomo.onnx
+#  - Lv 6  Rapafi: browser WASM build (js/wasm/data, ~41 MB) from
+#          brianhliou/rapfi-wasm release v0.1.0      -> models/rapfi/
+# Mirrors how weiqi_online ships its KataGo model in models/.
+
+on:
+  push:
+    paths:
+      - ".github/workflows/install-models.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: install-models
+  cancel-in-progress: false
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Katagomo ONNX model (Lv 5)
+        id: katagomo
+        run: |
+          mkdir -p models
+          URL="https://github.com/hzyhhzy/KataGomo/releases/download/gomoku20261004/katagomo_b24c256h8tflrs.onnx"
+          if [ -f models/katagomo.onnx ]; then
+            echo "models/katagomo.onnx already present, skipping download."
+          else
+            curl -L --fail --retry 3 -o models/katagomo.onnx "$URL"
+          fi
+          SIZE=$(stat -c%s models/katagomo.onnx)
+          echo "size: $SIZE"
+          # The model must be the ~88 MB b24c256 net; reject HTML error pages.
+          if [ "$SIZE" -lt 80000000 ] || [ "$SIZE" -gt 100000000 ]; then
+            echo "::error::katagomo.onnx has an unexpected size: $SIZE"
+            exit 1
+          fi
+
+      - name: Download Rapfi browser WASM build (Lv 6)
+        run: |
+          mkdir -p models/rapfi
+          BASE="https://github.com/brianhliou/rapfi-wasm/releases/download/v0.1.0"
+          if [ ! -f models/rapfi/rapfi-single-simd128.data ]; then
+            for f in rapfi-single-simd128.js rapfi-single-simd128.wasm rapfi-single-simd128.data SHA256SUMS; do
+              curl -L --fail --retry 3 -o "models/rapfi/$f" "$BASE/$f"
+            done
+          fi
+          cd models/rapfi
+          grep -v '  SHA256SUMS$' SHA256SUMS | grep -v 'rapfi-single-simd128.js$' | sha256sum -c -
+          ls -la
+
+      - name: Patch rapfi glue for batched commands
+        run: |
+          python3 - <<'PY'
+          p = 'models/rapfi/rapfi-single-simd128.js'
+          s = open(p, encoding='utf-8').read()
+          old = 'Module.sendCommand=function(m){a.push(m+"\\n");k()}'
+          new = 'Module.sendCommand=function(m){a.push(m+"\\n")};Module.pumpOnce=k'
+          if old in s:
+              assert s.count(old) == 1, 'rapfi glue anchor not unique'
+              open(p, 'w', encoding='utf-8').write(s.replace(old, new))
+              print('rapfi glue patched: sendCommand=push-only, pumpOnce exposed')
+          else:
+              assert new in s, 'rapfi glue anchor missing (unexpected content)'
+              print('rapfi glue already patched, skipping')
+          PY
+
+      - name: Commit installed models
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add models
+          if git diff --cached --quiet; then
+            echo "No model changes to commit."
+          else
+            git commit -m "Install AI engine models (Katagomo onnx + Rapfi wasm) into models/"
+            git push
+          fi
