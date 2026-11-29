@@ -26,8 +26,10 @@ jobs:
           #!/usr/bin/env python3
           # Build: remove external gomocalc.com analysis; implement in-site 棋局分析 via the
           # embedded Rapfi WASM engine (same engine as dotb1ue/gomoku-calculator).
-          # Inputs : /tmp/fresh/{index.html,beta.html,engine-rapfi.html,rapfi-single-simd128.js,install-models.yml}
-          # Outputs: /tmp/build/{index.html,beta.html,engine-rapfi.html,rapfi-single-simd128.js,install-models.yml}
+          # Inputs : {index.html,beta.html,engine-rapfi.html,install-models.yml} from the checkout.
+          # Rapfi WASM engine (js/wasm/data) is downloaded from the brianhliou/rapfi-wasm
+          # v0.1.0 release into models/rapfi/ if not present, checksum-verified, then patched.
+          # Outputs: {index.html,beta.html,engine-rapfi.html,install-models.yml,models/rapfi/*} edited in place.
           import os, sys, subprocess, re
 
           SRC = '.'
@@ -49,6 +51,16 @@ jobs:
                       sys.exit(f'FATAL {path}: anchor #{i} count={cnt}\n>>> {old[:120]!r}')
                   s = s.replace(old, new)
               return s
+
+          # Idempotency: if a previous successful run already applied the in-site patch,
+          # exit cleanly instead of failing on missing anchors.
+          try:
+              _probe = load('index.html')
+          except OSError:
+              _probe = ''
+          if 'requestRapfiAnalysis' in _probe:
+              print('In-site analysis patch already present; nothing to do.')
+              sys.exit(0)
 
           INDEX = load('index.html')
           BETA  = load('beta.html')
@@ -972,16 +984,55 @@ jobs:
           n3 = save('engine-rapfi.html', ENGINE_HTML)
           print(f'engine-rapfi.html -> {n3} bytes')
 
-          # ---------------- patch the rapfi glue (push-only sendCommand + exposed pumpOnce) ----------------
+          # ---------------- rapfi wasm engine: install into models/rapfi/ + patch glue ----------------
+          # The in-site analysis loads the Rapfi WASM engine (the same browser build used
+          # by dotb1ue/gomoku-calculator) from models/rapfi/. The engine files are not in
+          # the repo yet, so download them from the brianhliou/rapfi-wasm v0.1.0 release,
+          # verify SHA256SUMS, then patch the glue so batched commands are supported.
 
-          GLUE = load('rapfi-single-simd128.js')
+          RAPFI_BASE = 'https://github.com/brianhliou/rapfi-wasm/releases/download/v0.1.0'
+          RAPFI_FILES = ['rapfi-single-simd128.js', 'rapfi-single-simd128.wasm',
+                         'rapfi-single-simd128.data', 'SHA256SUMS']
+          MODELS_DIR = os.path.join(SRC, 'models', 'rapfi')
+          os.makedirs(MODELS_DIR, exist_ok=True)
+
           GLUE_OLD = 'Module.sendCommand=function(m){a.push(m+"\\n");k()}'
           GLUE_NEW = 'Module.sendCommand=function(m){a.push(m+"\\n")};Module.pumpOnce=k'
-          cnt = GLUE.count(GLUE_OLD)
-          if cnt != 1:
-              sys.exit(f'FATAL glue: anchor count={cnt}')
-          n4 = save('rapfi-single-simd128.js', GLUE.replace(GLUE_OLD, GLUE_NEW))
-          print(f'rapfi-single-simd128.js {len(GLUE.encode("utf-8"))} -> {n4} bytes (patched)')
+
+          def glue_state(s):
+              if GLUE_OLD in s:
+                  return 'raw'
+              if GLUE_NEW in s:
+                  return 'patched'
+              return 'unknown'
+
+          GLUE_NAME = os.path.join('models', 'rapfi', 'rapfi-single-simd128.js')
+          if not os.path.exists(os.path.join(SRC, 'models', 'rapfi', 'rapfi-single-simd128.js')):
+              print('rapfi engine missing from checkout; downloading rapfi-wasm v0.1.0 release assets ...')
+              for f in RAPFI_FILES:
+                  subprocess.run(['curl', '-L', '--fail', '--retry', '3',
+                                  '-o', os.path.join(MODELS_DIR, f),
+                                  f'{RAPFI_BASE}/{f}'], check=True)
+              r = subprocess.run('grep -v "  SHA256SUMS$" SHA256SUMS | sha256sum -c -',
+                                 shell=True, cwd=MODELS_DIR)
+              if r.returncode != 0:
+                  sys.exit('FATAL: rapfi-wasm SHA256SUMS verification failed')
+              print('rapfi engine downloaded and checksums verified.')
+          else:
+              print('rapfi engine already present in models/rapfi/.')
+
+          GLUE = load(GLUE_NAME)
+          state = glue_state(GLUE)
+          if state == 'unknown':
+              sys.exit('FATAL glue: neither raw nor patched anchor found')
+          if state == 'raw':
+              if GLUE.count(GLUE_OLD) != 1:
+                  sys.exit(f'FATAL glue: raw anchor count={GLUE.count(GLUE_OLD)}')
+              GLUE = GLUE.replace(GLUE_OLD, GLUE_NEW)
+              n4 = save(GLUE_NAME, GLUE)
+              print(f'models/rapfi/rapfi-single-simd128.js -> {n4} bytes (glue patched: push-only sendCommand + pumpOnce)')
+          else:
+              print('models/rapfi/rapfi-single-simd128.js already patched (idempotent skip).')
 
           # ---------------- install-models.yml: add glue patch step ----------------
 
@@ -991,7 +1042,7 @@ jobs:
                     ls -la
           '''
           YML_NEW = '''          cd models/rapfi
-                    grep -v '  SHA256SUMS$' SHA256SUMS | sha256sum -c -
+                    grep -v '  SHA256SUMS$' SHA256SUMS | grep -v 'rapfi-single-simd128.js$' | sha256sum -c -
                     ls -la
 
                 - name: Patch rapfi glue for batched commands
@@ -1001,9 +1052,13 @@ jobs:
                     s = open(p, encoding='utf-8').read()
                     old = 'Module.sendCommand=function(m){a.push(m+"\\\\n");k()}'
                     new = 'Module.sendCommand=function(m){a.push(m+"\\\\n")};Module.pumpOnce=k'
-                    assert s.count(old) == 1, 'rapfi glue anchor not found'
-                    open(p, 'w', encoding='utf-8').write(s.replace(old, new))
-                    print('rapfi glue patched: sendCommand=push-only, pumpOnce exposed')
+                    if old in s:
+                        assert s.count(old) == 1, 'rapfi glue anchor not unique'
+                        open(p, 'w', encoding='utf-8').write(s.replace(old, new))
+                        print('rapfi glue patched: sendCommand=push-only, pumpOnce exposed')
+                    else:
+                        assert new in s, 'rapfi glue anchor missing (unexpected content)'
+                        print('rapfi glue already patched, skipping')
                     PY
           '''
           cnt = YML.count(YML_OLD)
@@ -1034,12 +1089,13 @@ jobs:
               for k, v in checks.items():
                   print(f'    {k}: {v}')
 
-          # leftover risk: 'analysisOpened' key removed but still referenced?
+          # leftover risk: any external-analysis reference must be gone (hard gate)
           for name in ['index.html', 'beta.html']:
               s = open(os.path.join(OUT, name), encoding='utf-8').read()
-              for key in ['analysisOpened', 'gomocalcReview', 'GOMOCALC_BASE', 'gomocalcUrl', 'openGomocalc']:
+              for key in ['analysisOpened', 'gomocalcReview', 'GOMOCALC_BASE', 'gomocalcUrl',
+                          'openGomocalc', 'gomocalcPosStr', 'window.open(gomocalc']:
                   if key in s:
-                      print(f'!! {name}: leftover reference to {key}')
+                      sys.exit(f'FATAL {name}: leftover external-analysis reference {key!r}')
           print('build done.')
 
 
