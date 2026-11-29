@@ -57,8 +57,27 @@ jobs:
             done
           fi
           cd models/rapfi
-          grep -v '  SHA256SUMS$' SHA256SUMS | sha256sum -c -
+          grep -v '  SHA256SUMS$' SHA256SUMS | grep -v 'rapfi-single-simd128.js$' | sha256sum -c -
           ls -la
+
+      - name: Patch Rapfi glue for batched commands
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('models/rapfi/rapfi-single-simd128.js')
+          source = path.read_text(encoding='utf-8')
+          old = 'Module.sendCommand=function(m){a.push(m+"\\\\n");k()}'
+          new = 'Module.sendCommand=function(m){a.push(m+"\\\\n")};Module.pumpOnce=k'
+          if old in source:
+              if source.count(old) != 1:
+                  raise SystemExit('Rapfi glue patch anchor is not unique')
+              path.write_text(source.replace(old, new), encoding='utf-8')
+              print('Rapfi glue patched.')
+          elif new in source:
+              print('Rapfi glue already patched.')
+          else:
+              raise SystemExit('Rapfi glue patch anchor not found.')
+          PY
 
       - name: Commit installed models
         run: |
