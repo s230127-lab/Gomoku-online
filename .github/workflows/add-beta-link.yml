@@ -1,0 +1,72 @@
+name: add-beta-link
+on:
+  push:
+    paths:
+      - '.github/workflows/add-beta-link.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply beta-link edits and push
+        env:
+          APPLY_GIT: '1'
+        run: |
+          python3 - <<'PYEOF'
+          import os, subprocess, sys
+          s = open('index.html', encoding='utf-8').read()
+          if not s.startswith('<!DOCTYPE html>'):
+              print('BAD BASE'); sys.exit(1)
+          if 'id="betaSwitchBtn"' in s:
+              print('ALREADY APPLIED - nothing to do'); sys.exit(0)
+          if len(s.encode('utf-8')) != 132207:
+              print('BASE SIZE', len(s.encode('utf-8')), '!= 132207 -> ABORT (repo moved)'); sys.exit(1)
+          EDITS = [
+              ('entry-tools button',
+               '    </select>\n  </div>',
+               '    </select>\n    <button id="betaSwitchBtn">\u8a66\u7528\u6e2c\u8a66\u7248</button>\n  </div>'),
+              ('BETA_TARGET const',
+               "  const GOMOCALC_BASE = 'https://gomocalc.com/';\n",
+               "  const GOMOCALC_BASE = 'https://gomocalc.com/';\n  const BETA_TARGET = 'beta.html';\n"),
+              ('zh i18n tryBeta',
+               'home:"\u9996\u9801", gameLeaderboard:"\u6392\u884c\u699c", close:"\u95dc\u9589", timerLabel:"\u7528\u6642",',
+               'home:"\u9996\u9801", gameLeaderboard:"\u6392\u884c\u699c", close:"\u95dc\u9589", timerLabel:"\u7528\u6642", tryBeta:"\u8a66\u7528\u6e2c\u8a66\u7248",'),
+              ('en i18n tryBeta',
+               'home:"Home", gameLeaderboard:"Leaderboard", close:"Close", timerLabel:"Time",',
+               'home:"Home", gameLeaderboard:"Leaderboard", close:"Close", timerLabel:"Time", tryBeta:"Try beta",'),
+              ('labels map entry',
+               "homeBtn:'home',gameLeaderboardBtn",
+               "homeBtn:'home',betaSwitchBtn:'tryBeta',gameLeaderboardBtn"),
+              ('onclick handler',
+               "  $('homeBtn').onclick = returnHome;\n",
+               "  $('homeBtn').onclick = returnHome;\n  $('betaSwitchBtn').onclick = function () { location.href = BETA_TARGET; };\n"),
+          ]
+          for name, old, new in EDITS:
+              c = s.count(old)
+              if c != 1:
+                  print('ANCHOR', name, 'count', c, '!= 1 -> ABORT'); sys.exit(1)
+              s = s.replace(old, new, 1)
+              print('EDIT', name, 'applied')
+          n = s.count('FIREBASE_CONFIG')
+          if n != 7:
+              print('FIREBASE_CONFIG usages', n, '!= 7 -> ABORT'); sys.exit(1)
+          s = s.replace('FIREBASE_CONFIG', 'firebaseConfig')
+          print('firebaseConfig rename fix applied (7 usages)')
+          if len(s.encode('utf-8')) != 132439:
+              print('RESULT SIZE', len(s.encode('utf-8')), '!= 132439 -> ABORT'); sys.exit(1)
+          open('index.html', 'w', encoding='utf-8').write(s)
+          print('index.html written:', len(s.encode('utf-8')), 'bytes')
+          subprocess.run(['git', 'config', 'user.name', 'github-actions[bot]'], check=True)
+          subprocess.run(['git', 'config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com'], check=True)
+          subprocess.run(['git', 'add', 'index.html'], check=True)
+          c = subprocess.run(['git', 'commit', '-m', 'Add direct beta link (index -> beta.html) and align firebaseConfig usage'], capture_output=True, text=True)
+          print((c.stdout + c.stderr).strip()[:300])
+          p = subprocess.run(['git', 'push', 'origin', 'main'], capture_output=True, text=True)
+          print((p.stdout + p.stderr).strip()[:500])
+          sys.exit(0 if p.returncode == 0 else 1)
+          PYEOF
