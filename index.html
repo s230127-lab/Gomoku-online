@@ -2224,11 +2224,18 @@ function chartConfig(labels, data) {
     if (typeof window.firebase.auth !== 'function') {
       await loadFirebaseScript('firebase-auth-compat');
     }
-    if (typeof window.firebase.firestore !== 'function') {
-      await loadFirebaseScript('firebase-firestore-compat');
+    if (typeof window.firebase.auth !== 'function') {
+      throw new Error('Firebase Authentication SDK is unavailable after trying both CDNs.');
     }
-    if (typeof window.firebase.auth !== 'function' || typeof window.firebase.firestore !== 'function') {
-      throw new Error('Firebase Authentication or Firestore SDK is still unavailable after trying both CDNs.');
+
+    // Firestore is optional for Google sign-in. A database SDK failure must not
+    // prevent users from authenticating.
+    if (typeof window.firebase.firestore !== 'function') {
+      try {
+        await loadFirebaseScript('firebase-firestore-compat');
+      } catch (error) {
+        console.warn('Firebase Firestore SDK could not be loaded; Google sign-in can still work:', error);
+      }
     }
   }
 
@@ -2238,7 +2245,7 @@ function chartConfig(labels, data) {
       refreshLeaderboard();
       return Promise.resolve(false);
     }
-    if (firebaseAuth && firestore) return Promise.resolve(true);
+    if (firebaseAuth) return Promise.resolve(true);
     if (firebaseInitPromise) return firebaseInitPromise;
 
     setAuthMessage(language === 'en' ? 'Connecting to Firebase…' : '正在連接 Firebase…');
@@ -2252,15 +2259,24 @@ function chartConfig(labels, data) {
           throw new Error('The loaded Firebase app belongs to a different project.');
         }
         firebaseAuth = fb.auth();
-        firestore = fb.firestore();
-        if (!firebaseAuth || !firestore) throw new Error('Firebase Auth or Firestore could not be created.');
+        if (!firebaseAuth) throw new Error('Firebase Authentication could not be created.');
+
+        try {
+          firestore = typeof fb.firestore === 'function' ? fb.firestore() : null;
+          if (!firestore) throw new Error('Firebase Firestore SDK is unavailable.');
+          firebaseInitError = null;
+        } catch (dbError) {
+          firestore = null;
+          firebaseInitError = dbError && dbError.message ? dbError.message : String(dbError);
+          console.warn('Firebase sign-in is ready, but Firestore is unavailable:', dbError);
+        }
+
         firebaseAuth.onAuthStateChanged(async user => {
           currentUser = user || null;
           updateAuthButtons();
           refreshLeaderboard();
           if (currentUser && pendingResults.length) savePendingResults();
         });
-        firebaseInitError = null;
         updateAuthButtons();
         refreshLeaderboard();
         return true;
@@ -2282,9 +2298,17 @@ function chartConfig(labels, data) {
       setAuthMessage(say('authNotReady'));
       return;
     }
-    if (!firebaseAuth || !firestore) {
+    if (!firebaseAuth) {
       const ready = await initFirebase();
       if (!ready || !firebaseAuth) return;
+
+      // A popup must be opened directly from a fresh user gesture. If the
+      // SDK was still loading when this click happened, ask for one more click
+      // rather than opening a popup after an asynchronous wait.
+      setAuthMessage(language === 'en'
+        ? 'Firebase is connected. Click Google sign-in again to continue.'
+        : 'Firebase 已連線。請再次按 Google 登入以繼續。');
+      return;
     }
     try {
       if (currentUser) {
@@ -2304,7 +2328,21 @@ function chartConfig(labels, data) {
       if (code === 'auth/popup-blocked') {
         hint = language==='en' ? 'The browser blocked the sign-in window. Allow pop-ups for this site and try again.' : '瀏覽器封鎖了登入視窗。請允許此網站開啟彈出式視窗後再試。';
       } else if (code === 'auth/unauthorized-domain') {
-        hint = language==='en' ? 'This website domain is not authorized in Firebase Authentication.' : '這個網站網域尚未加入 Firebase Authentication 的授權網域。';
+        hint = language === 'en'
+          ? 'Add "' + location.hostname + '" to Firebase Console > Authentication > Settings > Authorized domains.'
+          : '請在 Firebase Console > Authentication > Settings > Authorized domains 加入網域「' + location.hostname + '」。';
+      } else if (code === 'auth/operation-not-allowed') {
+        hint = language === 'en'
+          ? 'Enable Google as a sign-in provider in Firebase Console > Authentication > Sign-in method.'
+          : '請在 Firebase Console > Authentication > Sign-in method 啟用 Google 登入方式。';
+      } else if (code === 'auth/invalid-api-key' || code === 'auth/app-not-authorized') {
+        hint = language === 'en'
+          ? 'Check the Firebase Web API key and its website/API restrictions. Allow ' + location.origin + '/* and keep Identity Toolkit API and Token Service API allowed.'
+          : '請檢查 Firebase Web API key 及其網站／API 限制；允許 ' + location.origin + '/*，並保留 Identity Toolkit API 與 Token Service API。';
+      } else if (code === 'auth/network-request-failed') {
+        hint = language === 'en'
+          ? 'The network request failed. Check your connection and whether the browser or network blocks Firebase domains.'
+          : '網絡請求失敗。請檢查網絡連線，以及瀏覽器或網絡是否封鎖 Firebase 網域。';
       } else if (code === 'auth/popup-closed-by-user') {
         hint = language==='en' ? 'The sign-in window was closed before sign-in finished.' : '登入視窗在登入完成前被關閉。';
       } else {
@@ -2324,8 +2362,12 @@ function chartConfig(labels, data) {
       playedAt:Date.now(),
       displayMode: mode === 'bot' ? ('bot-lv-' + level) : mode
     });
-    if (currentUser) savePendingResults();
-    else {
+    if (currentUser && firestore) savePendingResults();
+    else if (currentUser) {
+      setAuthMessage(language === 'en'
+        ? 'Google sign-in succeeded, but Firestore is unavailable; this result was not saved.'
+        : 'Google 登入成功，但 Firestore 尚未連線；本局成績未能儲存。');
+    } else {
       setAuthMessage(say('needLogin'));
       const result = $('result');
       if (!$('resultAuthNote')) {
