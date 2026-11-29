@@ -5,7 +5,7 @@ name: Install AI engine models
 # CORS-enabled, so the browser cannot fetch them cross-origin directly):
 #  - Lv 5  Katagomo: katagomo_b24c256h8tflrs.onnx (~88 MB) from
 #          hzyhhzy/KataGomo release gomoku20261004  -> models/katagomo.onnx
-#  - Lv 6  Rapafi: browser WASM build (js/wasm/data, ~41 MB) from
+#  - Lv 6  Rapfi: browser WASM build (js/wasm/data, ~41 MB) from
 #          brianhliou/rapfi-wasm release v0.1.0      -> models/rapfi/
 # Mirrors how weiqi_online ships its KataGo model in models/.
 
