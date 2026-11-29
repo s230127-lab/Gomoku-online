@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - "index.html"
+      - "beta.html"
       - ".github/workflows/validate-game.yml"
   pull_request:
     paths:
       - "index.html"
+      - "beta.html"
       - ".github/workflows/validate-game.yml"
 
 permissions:
