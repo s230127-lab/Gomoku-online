@@ -71,8 +71,8 @@ jobs:
 
           # (1) meta description
           SHARED.append((
-          '<meta name="description" content="15×15 五子棋線上對弈：人機對弈（Katagomo Lv 5、Rapafi Lv 6）、雙人對弈、面對面對弈，並可一鍵使用 Gomoku Calculator（gomocalc.github.io）分析棋局。">',
-          '<meta name="description" content="15×15 五子棋線上對弈：人機對弈（Katagomo Lv 5、Rapafi Lv 6）、雙人對弈、面對面對弈，並可離線以內建引擎分析棋局。">'))
+          '<meta name="description" content="15×15 五子棋線上對弈：人機對弈（Katagomo Lv 5、Rapfi Lv 6）、雙人對弈、面對面對弈，並可一鍵使用 Gomoku Calculator（gomocalc.github.io）分析棋局。">',
+          '<meta name="description" content="15×15 五子棋線上對弈：人機對弈（Katagomo Lv 5、Rapfi Lv 6）、雙人對弈、面對面對弈，並可離線以內建引擎分析棋局。">'))
 
           # (2) analysis panel HTML
           OLD_PANEL = '''<section class="ai-analysis" id="aiAnalysisPanel" aria-labelledby="aiAnalysisTitle">
