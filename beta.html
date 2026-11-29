@@ -2350,8 +2350,8 @@ function chartConfig(labels, data) {
 
 
   function firebaseReady() {
-    return !!(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.authDomain && FIREBASE_CONFIG.projectId && FIREBASE_CONFIG.appId)
-      && !Object.values(FIREBASE_CONFIG).some(v => String(v).startsWith('YOUR_'));
+    return !!(firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId)
+      && !Object.values(firebaseConfig).some(v => String(v).startsWith('YOUR_'));
   }
   function setAuthMessage(message) {
     $('authStatus').textContent = message;
@@ -2444,9 +2444,9 @@ function chartConfig(labels, data) {
       try {
         await ensureFirebaseSdk();
         const fb = window.firebase;
-        if (!fb.apps.length) fb.initializeApp(FIREBASE_CONFIG);
+        if (!fb.apps.length) fb.initializeApp(firebaseConfig);
         const activeApp = fb.app();
-        if (activeApp.options.projectId !== FIREBASE_CONFIG.projectId) {
+        if (activeApp.options.projectId !== firebaseConfig.projectId) {
           throw new Error('The loaded Firebase app belongs to a different project.');
         }
         firebaseAuth = fb.auth();
