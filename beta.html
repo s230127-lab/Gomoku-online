@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="15×15 五子棋線上對弈：人機對弈（Katagomo Lv 5、Rapafi Lv 6）、雙人對弈、面對面對弈，並可離線以內建引擎分析棋局。">
+<meta name="description" content="15×15 五子棋線上對弈：人機對弈（Katagomo Lv 5、Rapfi Lv 6）、雙人對弈、面對面對弈，並可離線以內建引擎分析棋局。">
 <title>五子棋 · Beta UI</title>
 <style>
   :root {
@@ -749,7 +749,7 @@
     <option value="3" selected>Lv 3 · 中級</option>
     <option value="4">Lv 4 · 高級</option>
     <option value="5" id="lvNet">Lv 5 · AI 模型(Katagomo，首次使用時下載)</option>
-    <option value="6" id="lvRapfi">Lv 6 · Rapafi 引擎(首次使用時載入)</option>
+    <option value="6" id="lvRapfi">Lv 6 · Rapfi 引擎(首次使用時載入)</option>
   </select>
   <select id="color" aria-label="你的棋色">
     <option value="1" selected>你執黑</option>
@@ -858,7 +858,7 @@
    * 歡迎 / 規則 / 新手導覽 / 遊戲 / 結果五段式畫面、weiqi 風格棋盤與狀態列、
    * 面對面模式、勝利動畫、Firebase 排行榜。
    * 遊戲引擎：Lv 1–4 內建啟發式搜尋；Lv 5 Katagomo ONNX 模型（onnxruntime-web）；
-   * Lv 6 Rapafi WASM 引擎（engine-rapfi.html 隱藏 iframe）。
+   * Lv 6 Rapfi WASM 引擎（engine-rapfi.html 隱藏 iframe）。
    * 棋局分析：內建 Rapfi 引擎（engine-rapfi.html 隱藏 iframe；Gomoku Calculator 同款）。 */
 
   const EMPTY = 0, B = 1, W = 2;
@@ -874,7 +874,7 @@
   const MODEL_URL = new URLSearchParams(location.search).get('model') ||
     new URL('models/katagomo.onnx', document.baseURI).href;
   const NET_LABEL = 'Lv 5 · Katagomo 模型';
-  const RAPFI_LABEL = 'Lv 6 · Rapafi 引擎';
+  const RAPFI_LABEL = 'Lv 6 · Rapfi 引擎';
   // 棋局分析完全在本頁內以 Rapfi 引擎運算（engine-rapfi.html 隱藏 iframe），不會跳轉外部網站。
 
   const I18N = {
@@ -885,7 +885,7 @@
       guidePrevious:"上一步",guideNext:"下一步",guideFinish:"完成",guideSkip:"略過導覽",guideClose:"關閉導覽",
       guideSteps:[
         {title:"選擇玩法與棋盤",text:"在棋盤上方選擇人機對弈、雙人對弈或面對面對弈。你也可以選擇 9 路、13 路或 15 路棋盤；預設為標準的 15 路棋盤。"},
-        {title:"設定電腦與棋色",text:"人機模式可選擇電腦等級，以及自己執黑或執白。Lv 1–4 在瀏覽器內運算；Lv 5 首次使用會下載約 88 MB 的 Katagomo 模型（僅支援 15 路棋盤）；Lv 6 是 Rapafi 引擎。"},
+        {title:"設定電腦與棋色",text:"人機模式可選擇電腦等級，以及自己執黑或執白。Lv 1–4 在瀏覽器內運算；Lv 5 首次使用會下載約 88 MB 的 Katagomo 模型（僅支援 15 路棋盤）；Lv 6 是 Rapfi 引擎。"},
         {title:"在交叉點落子",text:"黑方先行，之後輪流落子。點擊或觸控棋盤交叉點即可落子；先在橫、豎或斜線上連成五子（或以上）者獲勝。"},
         {title:"使用對局按鈕",text:"「悔棋」返回上一個局面（人機模式會同時撤銷電腦的回應）；「認輸」結束對局。落子數手後，可按「分析目前局面」用內建引擎查看勝率與最佳著手。"},
         {title:"與朋友同機對弈",text:"雙人模式讓兩位玩家輪流使用同一棋盤。面對面模式可把平板或筆電平放在兩人中間，白方坐上方、黑方坐下方，雙方的資訊與按鈕會朝向各自一側。右上方可切換語言，也可隨時按「新手導覽」重看說明。"}
@@ -910,13 +910,13 @@
       ],
       menu:"設定", newGame:"新遊戲", modeBot:"人機對弈", modeTwo:"雙人對弈", modeFace:"面對面對弈（同一裝置）",
       level1:"Lv 1 · 入門",level2:"Lv 2 · 初級",level3:"Lv 3 · 中級",level4:"Lv 4 · 高級",
-      level5:"Lv 5 · AI 模型（Katagomo，首次使用時下載）",level6:"Lv 6 · Rapafi 引擎（首次使用時載入）",
+      level5:"Lv 5 · AI 模型（Katagomo，首次使用時下載）",level6:"Lv 6 · Rapfi 引擎（首次使用時載入）",
       youBlack:"你執黑",youWhite:"你執白",autoRestart:"結束後自動開新局",size9:"9 路",size13:"13 路",size15:"15 路",
       undo:"悔棋",resign:"認輸",
       botThinking:"電腦思考中…",gameOver:"對局結束",
       turnSuffix:"落子", waitRestart:" · {n} 秒後新局",
       moves:"手數 ",
-      roleYou:"你", roleAI:"Katagomo AI", roleRapfi:"Rapafi AI", roleLv:"電腦 Lv ",
+      roleYou:"你", roleAI:"Katagomo AI", roleRapfi:"Rapfi AI", roleLv:"電腦 Lv ",
       yourTurn:"輪到你了", waiting:"等待對手…", confirmResign:"確定認輸？", occupied:"此處已有棋子",
       netBoardOnly:"Katagomo 模型只支援 15×15 棋盤；目前已自動改用 Lv 4。",
       resultDraw:"和棋。", youWin:"你贏了！", compWin:"電腦獲勝", blackWin:"黑方獲勝", whiteWin:"白方獲勝",
@@ -960,14 +960,14 @@
         "Lv 5 使用儲存在本專案 models/katagomo.onnx 的 Katagomo 模型（約 88 MB）。模型推論完全在你的裝置上執行，不會呼叫遠端 AI 推論 API。首次載入仍需傳輸約 88 MB。",
         "Lv 1 隨機落子。Lv 2 使用基本戰術規則。Lv 3 與 Lv 4 加入蒙地卡羅模擬；Lv 4 思考較久。Lv 6 使用 Rapfi WASM 引擎（Gomocup 協議）完整搜尋；首次使用會載入引擎檔案。棋局分析按鈕以內建引擎在本機運算，不會開啟外部網站。"
       ],
-      loadingRapfi: '正在載入 Rapafi 引擎…',
+      loadingRapfi: '正在載入 Rapfi 引擎…',
       lvNetDownload: 'Lv 5 · Katagomo 模型(首次使用時下載)',
       lvNetPreparing: 'Lv 5 · 正在準備 Katagomo 模型…',
       lvNetCached: 'Lv 5 · 正在讀取已快取模型…',
       lvNetProject: 'Lv 5 · 正在從本專案載入 Katagomo ',
       lvNetFail: 'Lv 5 · 模型載入失敗，改用 Lv 4',
       lvNetFailRetry: 'Lv 5 · 模型預載失敗，AI 回合時會重試',
-      rapfiFail: 'Rapafi 引擎載入失敗，改用 Lv 4'
+      rapfiFail: 'Rapfi 引擎載入失敗，改用 Lv 4'
     },
     en: {
       homeTitle:"Gomoku",launch:"Start game",play:"Play",back:"Back",rulesTitle:"Rules of Gomoku",
@@ -1007,7 +1007,7 @@
       botThinking:"Computer thinking…",gameOver:"Game over",
       turnSuffix:" to play", waitRestart:" · New game in {n}s",
       moves:"Stones: ",
-      roleYou:"You",roleAI:"Katagomo AI",roleRapfi:"Rapafi AI",roleLv:"Computer Lv ",
+      roleYou:"You",roleAI:"Katagomo AI",roleRapfi:"Rapfi AI",roleLv:"Computer Lv ",
       yourTurn:"Your turn",waiting:"Waiting for opponent…",confirmResign:"Confirm resign?",occupied:"That point is occupied",
       netBoardOnly:"The Katagomo model supports 15×15 boards only. Switched to Lv 4 for this board size.",
       resultDraw:"Draw.",youWin:"You win!",compWin:"Computer wins",blackWin:"Black wins",whiteWin:"White wins",
@@ -1051,7 +1051,7 @@
         "Lv 5 loads the Katagomo model stored at models/katagomo.onnx (about 88 MB). Inference runs locally in your browser; no remote AI inference API is used. The first load transfers about 88 MB.",
         "Lv 1 plays randomly. Lv 2 uses basic tactical rules. Lv 3 and Lv 4 use Monte Carlo simulations; Lv 4 thinks longer. Lv 6 uses the Rapfi WASM engine (Gomocup protocol) for a full search; engine files load on first use. The analysis buttons run the built-in engine locally; no external website is opened."
       ],
-      loadingRapfi: 'Loading Rapafi engine…',
+      loadingRapfi: 'Loading Rapfi engine…',
       lvNetDownload: 'Lv 5 · Katagomo model (downloads on first use)',
       lvNetPreparing: 'Lv 5 · Preparing Katagomo model…',
       lvNetCached: 'Lv 5 · Loading cached model…',
@@ -2004,7 +2004,7 @@ async function nnTurn(tok, color, cands) {
     }
   }
 }
-/* ================= Lv 6 · Rapafi (WASM engine in hidden iframe) =================
+/* ================= Lv 6 · Rapfi (WASM engine in hidden iframe) =================
  * 與 weiqi_online 的 leela-engine.html 相同模式：隱藏 iframe + postMessage。
  * 引擎頁面 engine-rapfi.html 內以 Worker 載入 models/rapfi/rapfi-single-simd128.js
  * （由 GitHub Actions 從 brianhliou/rapfi-wasm v0.1.0 安裝），走 Gomocup 協議。 */
